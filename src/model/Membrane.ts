@@ -1,40 +1,44 @@
-/** A membrane in the simulation tree, containing object tokens and child membranes. */
-export class Membrane {
-  children: Membrane[] = [];
-  objects: Record<string, any> = {};
-  dna: any[] = [];
-  slotIdx = 0;
-  slotCount = 1;
-  alive = true;
+import { SimObject } from './SimObject';
 
-  constructor(
-    public id: string,
-    public label: string,
-    public parent: Membrane | null = null,
-    objects: Record<string, any> = {},
-    extras: Partial<Pick<Membrane, 'dna' | 'slotIdx' | 'slotCount'>> = {}
-  ) {
-    this.objects = objects;
-    Object.assign(this, extras);
+/** A simulation container whose nested instances are keyed by their IDs. */
+export class Membrane extends SimObject {
+  objects: Record<string, any>;
+
+  constructor(id: string, objects: Record<string, any> = {}, attributes: Record<string, any> = {}) {
+    super(id);
+    this.objects = {};
+    for (const [key, value] of Object.entries(objects)) {
+      this.objects[key] = isInstance(value) ? value : createInstance(key, normalizeAttributes(value));
+    }
+    Object.assign(this, attributes);
   }
 
-  addObject(name: string, count = 1) {
-    const current = this.objects[name];
-    this.objects[name] = typeof current === 'number' ? current + count : count;
-    return this.objects[name];
+  addObject(instance: SimObject) {
+    this.objects[instance.id] = instance;
+    return instance;
   }
 
-  removeObject(name: string, count = 1) {
-    if (typeof this.objects[name] !== 'number') return 0;
-    const remaining = Math.max(0, this.objects[name] - count);
-    if (!remaining) delete this.objects[name];
-    else this.objects[name] = remaining;
-    return remaining;
+  replaceObject(previous: Membrane, replacements: Membrane[]) {
+    const entries = Object.entries(this.objects);
+    const index = entries.findIndex(([, value]) => value === previous);
+    if (index < 0) return false;
+    entries.splice(index, 1, ...replacements.map(child => [child.id, child] as [string, any]));
+    this.objects = Object.fromEntries(entries);
+    return true;
   }
+}
 
-  addChild(child: Membrane) {
-    child.parent = this;
-    this.children.push(child);
-    return child;
-  }
+export function createInstance(id: string, attributes: Record<string, any> = {}) {
+  return Object.assign(new SimObject(id), id.startsWith('T_') ? { binding_hook_1: 'unbound' } : {}, attributes);
+}
+
+export function isInstance(value: any): boolean {
+  return Boolean(value && typeof value === 'object' && typeof value.id === 'string' &&
+    typeof value.alive === 'boolean' &&
+    (value.objects === undefined || (value.objects && typeof value.objects === 'object')));
+}
+
+function normalizeAttributes(value: any): Record<string, any> {
+  if (value && typeof value === 'object') return value;
+  return value === undefined ? {} : { value };
 }

@@ -1,33 +1,29 @@
 import { Membrane } from '../model/Membrane';
-import { Object as KnapsackObject } from '../model/Object';
 import { runDivisionPhase } from './divisionPhase';
 import { snapshotTree } from './membraneTree';
+import { createEnzyme } from './counterEnzyme';
 
 /** Builds the initial cell, puts every item cell inside it, and runs division to evaluation. */
 export function runSimulationFromConfig(items, itemNames = [], random = Math.random) {
-  const objects = items.map((tokens, index) =>
-    new KnapsackObject(itemNames[index] || `Item ${index + 1}`, tokens)
-  );
-  let idCounter = 0;
-  const nextId = (label: string) => `${label}#${++idCounter}`;
-  const skin = new Membrane(nextId('skin'), 'skin');
-  const firstCell = new Membrane(nextId('gen'), 'gen', skin, {
+  const names = items.map((_, index) => itemNames[index] || `Item ${index + 1}`);
+  const skin = new Membrane('Cell_skin');
+  const firstCell = new Membrane('Cell_gen_0', {
     T_div_start: 1,
-    E_div_count: { receptors: objects.length + 1, bounds: 0 },
+    E_div_count: createEnzyme(items.length + 1),
     T_div_count: 0,
-    ...(objects.length === 0 ? { T_eval: 1 } : {})
+    ...(items.length === 0 ? { T_eval: 1 } : {})
   });
 
-  objects.forEach((object, index) => {
-    firstCell.addChild(new Membrane(
-      nextId('object'),
-      `object:${index + 1}:${object.name}`,
-      firstCell,
-      { ...object.tokens, R_div_start: { bound: false, hidden: false } }
+  items.forEach((tokens, index) => {
+    firstCell.addObject(new Membrane(
+      `Cell_${names[index]}`,
+      { ...tokens, R_div_start: { bound: false, hidden: false } }
     ));
   });
-  skin.children.push(firstCell);
+  skin.addObject(firstCell);
 
+  let cellCounter = 0;
+  const nextId = () => `Cell_gen_${++cellCounter}`;
   const history = runDivisionPhase({ skin, nextId, random });
   const rules = [
     { name: 'Bind_T_div_start_To_R_div_start_And_Increment_External_T_div_count', type: 'binding' },
@@ -37,9 +33,9 @@ export function runSimulationFromConfig(items, itemNames = [], random = Math.ran
   ];
 
   return {
-    title: `Knapsack - ${objects.length} objects`,
+    title: `Knapsack - ${items.length} objects`,
     rules,
     steps: history,
-    metadata: { items: objects.map(object => ({ name: object.name, tokens: object.tokens })) }
+    metadata: { items: items.map((tokens, index) => ({ name: names[index], tokens })) }
   };
 }

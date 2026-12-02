@@ -1,54 +1,79 @@
-import { Membrane } from '../model/Membrane';
+import { createInstance, isInstance } from '../model/Membrane';
+import { BindingReference } from '../model/SimObject';
 
-/** Copies a membrane tree into plain JSON data for a simulation step. */
-export function snapshotTree(membrane: any): any {
-  return {
-    id: membrane.id,
-    label: membrane.label,
-    slotIdx: membrane.slotIdx ?? 0,
-    slotCount: membrane.slotCount ?? 1,
-    alive: membrane.alive !== false,
-    dna: membrane.dna ? [...membrane.dna] : [],
-    objects: Object.fromEntries(Object.entries(membrane.objects).map(([name, value]) => [
-      name,
-      value && typeof value === 'object' ? { ...value } : value
-    ])),
-    children: (membrane.children || []).map(snapshotTree)
-  };
+export function isMembraneObject(value: any): boolean {
+  return isInstance(value) && value.id.startsWith('Cell_');
 }
 
-/** Lists a membrane and all living descendants. */
-export function getLivingMembranes(membrane: any): any[] {
-  if (!membrane.alive) return [];
-  return [membrane, ...(membrane.children || []).flatMap(getLivingMembranes)];
+export function getContainedCells(membrane: any): any[] {
+  return Object.values(membrane.objects || {}).filter(isMembraneObject);
 }
 
-/** Copies every token and clones nested token properties for an independent membrane. */
-export function cloneTokens(tokens: Record<string, any>) {
-  return Object.fromEntries(Object.entries(tokens).map(([name, value]) => [
-    name,
-    value && typeof value === 'object' ? { ...value } : value
+export function getTokenObjects(membrane: any): Record<string, any> {
+  return Object.fromEntries(Object.entries(membrane.objects || {}).filter(([, value]) => !isMembraneObject(value)));
+}
+
+export function getObjectValue(container: any, id: string): any {
+  return container.objects[id]?.value;
+}
+
+export function setObjectValue(container: any, id: string, value: any) {
+  if (!container.objects[id]) container.objects[id] = createInstance(id);
+  container.objects[id].value = value;
+  return container.objects[id];
+}
+
+export function snapshotTree(instance: any): any {
+  return Object.fromEntries(Object.entries(instance).map(([key, value]) => [
+    key,
+    key === 'objects'
+      ? Object.fromEntries(Object.entries(value as Record<string, any>).map(([id, object]) => [id, snapshotTree(object)]))
+      : value instanceof BindingReference ? value.toString()
+        : value && typeof value === 'object' ? { ...value } : value
   ]));
 }
 
-/** Copies object cells, hiding the chosen receptor or omitting that object from one branch. */
-export function cloneChildMembranes(
+export function getLivingMembranes(membrane: any): any[] {
+  if (!membrane.alive) return [];
+  return [membrane, ...getContainedCells(membrane).flatMap(getLivingMembranes)];
+}
+
+export function findMembraneParent(root: any, target: any): any {
+  for (const child of getContainedCells(root)) {
+    if (child === target) return root;
+    const parent = findMembraneParent(child, target);
+    if (parent) return parent;
+  }
+  return null;
+}
+
+export function cloneTokens(objects: Record<string, any>) {
+  return Object.fromEntries(Object.entries(objects).map(([id, value]) => [id, cloneInstance(value)]));
+}
+
+function cloneInstance(value: any): any {
+  return Object.fromEntries(Object.entries(value).map(([key, property]) => [
+    key,
+    key === 'objects'
+      ? cloneTokens(property as Record<string, any>)
+      : property && typeof property === 'object' ? { ...property } : property
+  ]));
+}
+
+export function cloneContainedCells(
   source: any,
   destination: any,
-  nextId: (label: string) => string,
-  decision: { objectLabel: string; selected: boolean }
+  decision: { objectId: string; selected: boolean }
 ) {
-  (source.children || []).forEach(child => {
-    if (child.label === decision.objectLabel && !decision.selected) return;
-    const tokens = cloneTokens(child.objects);
-    if (child.label === decision.objectLabel) {
-      if (tokens.R_div_start) tokens.R_div_start = { bound: false, hidden: true };
+  getContainedCells(source).forEach(child => {
+    if (child.id === decision.objectId && !decision.selected) return;
+    const copy = cloneInstance(child);
+    copy.objects = Object.fromEntries(Object.entries(copy.objects).filter(([id]) => !id.startsWith('Cell_')));
+    if (child.id === decision.objectId && copy.objects.R_div_start) {
+      copy.objects.R_div_start.hidden = true;
+      copy.objects.R_div_start.bound = false;
     }
-    const copy = new Membrane(nextId('object'), child.label, destination, tokens, {
-      dna: [...(child.dna || [])], slotIdx: child.slotIdx, slotCount: child.slotCount
-    });
-    copy.alive = child.alive;
-    destination.children.push(copy);
-    cloneChildMembranes(child, copy, nextId, decision);
+    destination.objects[copy.id] = copy;
+    cloneContainedCells(child, copy, decision);
   });
 }

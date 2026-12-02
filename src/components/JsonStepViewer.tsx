@@ -10,6 +10,21 @@ const simulation = runSimulationFromConfig(
 const DEFAULT_VISIBLE_CELL_PROPERTIES = ['R_div_start'];
 const DEFAULT_VISIBLE_ENZYME_PROPERTIES: string[] | 'all' = 'all';
 
+function isSnapshotMembrane(value: any): boolean {
+  return Boolean(value && typeof value === 'object' && typeof value.id === 'string' &&
+    value.id.startsWith('Cell_') && value.objects && typeof value.objects === 'object');
+}
+
+function snapshotChildren(cell: any): any[] {
+  return Object.values(cell?.objects || {}).filter(isSnapshotMembrane);
+}
+
+function snapshotTokens(cell: any): Record<string, any> {
+  return Object.fromEntries(Object.entries(cell?.objects || {}).filter(([id, value]) =>
+    !isSnapshotMembrane(value) && !id.startsWith('Choice_')
+  ));
+}
+
 export default function JsonStepViewer() {
   const [selection, setSelection] = useState<any>(null);
 
@@ -25,7 +40,7 @@ export default function JsonStepViewer() {
 }
 
 function DivisionTree({ onSelect }: { onSelect: (selection: any) => void }) {
-  const initialCell = simulation.steps[0]?.tree.children[0];
+  const initialCell = snapshotChildren(simulation.steps[0]?.tree)[0];
   if (!initialCell) return null;
   const divisions = new Map<string, any>();
   simulation.steps.flatMap(step => step.events)
@@ -36,7 +51,7 @@ function DivisionTree({ onSelect }: { onSelect: (selection: any) => void }) {
     const division = divisions.get(id);
     const children = division ? [division.object_cell_in, division.object_cell_out] : [];
     const latest = simulation.steps.reduce((result, step, index) => {
-      const cellIndex = step.tree.children.findIndex((cell: any) => cell.id === id);
+      const cellIndex = snapshotChildren(step.tree).findIndex((cell: any) => cell.id === id);
       return cellIndex >= 0 ? { stepIndex: index, cellNumber: cellIndex + 1 } : result;
     }, { stepIndex: 0, cellNumber: 1 });
     return (
@@ -130,18 +145,19 @@ function getCellPhases(cellId: string) {
   const bindingState = stateAt(bindingIndex);
   const cloneState = (cell: any): any => cell && ({
     ...cell,
-    objects: Object.fromEntries(Object.entries(cell.objects).map(([name, value]: [string, any]) => [
-      name, value && typeof value === 'object' ? { ...value } : value
-    ])),
-    children: (cell.children || []).map(cloneState)
+    objects: Object.fromEntries(Object.entries(cell.objects || {}).map(([name, value]: [string, any]) => [
+      name, value && typeof value === 'object' && value.objects
+        ? cloneState(value)
+        : value && typeof value === 'object' ? { ...value } : value
+    ]))
   });
   const bindingPresentation = (hideReceptors: boolean, showCount: boolean) => {
     const cell = cloneState(bindingState);
     if (!cell) return cell;
     if (!showCount) delete cell.objects.T_div_count;
-    (cell.children || []).forEach((objectCell: any) => {
+    snapshotChildren(cell).forEach((objectCell: any) => {
       if (objectCell.objects.T_div_start && objectCell.objects.R_div_start) {
-        objectCell.objects.R_div_start = { ...objectCell.objects.R_div_start, hidden: hideReceptors };
+        objectCell.objects.R_div_start.hidden = hideReceptors;
       }
     });
     return cell;
@@ -149,7 +165,7 @@ function getCellPhases(cellId: string) {
   const daughters = divisionEvent
     ? [divisionEvent.object_cell_in, divisionEvent.object_cell_out].map(id => {
       const location = steps.reduce((result, step, index) => {
-        const cellIndex = step.tree.children.findIndex((cell: any) => cell.id === id);
+        const cellIndex = snapshotChildren(step.tree).findIndex((cell: any) => cell.id === id);
         return cellIndex >= 0 ? { stepIndex: index, cellNumber: cellIndex + 1 } : result;
       }, { stepIndex: 0, cellNumber: 1 });
       return { id, selection: { cellId: id, ...location, directCell: true } };
@@ -199,7 +215,7 @@ function getModalState(selection: any) {
     }
   }
 
-  const topLevelIndex = step.tree.children.findIndex((candidate: any) => candidate.id === selection.cellId);
+  const topLevelIndex = snapshotChildren(step.tree).findIndex((candidate: any) => candidate.id === selection.cellId);
   return {
     step,
     cell,
@@ -242,14 +258,14 @@ function moveSelection(selection: any, direction: -1 | 1) {
     }
   }
 
-  const cellNumber = targetStep.tree.children.findIndex((candidate: any) => candidate.id === cellId) + 1;
+  const cellNumber = snapshotChildren(targetStep.tree).findIndex((candidate: any) => candidate.id === cellId) + 1;
   return { cellId, stepIndex, cellNumber: cellNumber || selection.cellNumber, directCell };
 }
 
 function findCell(tree: any, id: string): any {
   if (!tree) return null;
   if (tree.id === id) return tree;
-  for (const child of tree.children || []) {
+  for (const child of snapshotChildren(tree)) {
     const match = findCell(child, id);
     if (match) return match;
   }
@@ -258,9 +274,9 @@ function findCell(tree: any, id: string): any {
 
 function CellDetails({ cell, cellNumber, isDivisionBindingStep }: any) {
   const [showAllProperties, setShowAllProperties] = useState(false);
-  const isObjectCell = cell.label.startsWith('object:');
-  const objectTitle = isObjectCell ? parseObjectCell(cell.label).title : null;
-  const hasExtraProperties = isObjectCell && Object.keys(cell.objects)
+  const isObjectCell = cell.id.startsWith('Cell_') && !cell.id.startsWith('Cell_gen') && cell.id !== 'Cell_skin';
+  const objectTitle = isObjectCell ? parseObjectCell(cell.id).title : null;
+  const hasExtraProperties = isObjectCell && Object.keys(snapshotTokens(cell))
     .some(name => !DEFAULT_VISIBLE_CELL_PROPERTIES.includes(name));
 
   return (
@@ -283,20 +299,19 @@ function CellContents({ cell, className = '', objectCell = false, showAllPropert
   return (
     <div className={`modal-cell-content ${className}${useColumns ? ' modal-cell-columns' : ''}`}>
       <div className="modal-object-column">
-        {cell.children.map((child: any, index: number) => (
+        {snapshotChildren(cell).map((child: any, index: number) => (
           <CellDetails
             cell={child}
-            cellNumber={parseObjectCell(child.label).number}
+            cellNumber={index + 1}
             isDivisionBindingStep={isDivisionBindingStep}
-            key={`${child.label}-${index}`}
+            key={`${child.id}-${index}`}
           />
         ))}
-        {(cell.dna || []).filter((gene: any) => gene.choice === false).map((gene: any) => (
-          <div className="modal-absent-object" key={gene.item}>C_no_{gene.name}</div>
-        ))}
+        {Object.keys(cell.objects || {}).filter((id: string) => id.startsWith('Choice_') && id.endsWith('_OUT'))
+          .map((id: string) => <div className="modal-absent-object" key={id}>C_no_{id.slice(7, -4)}</div>)}
       </div>
       <div className="modal-token-column">
-        <TokenList objects={cell.objects} objectCell={objectCell} showAllProperties={showAllProperties} isDivisionBindingStep={isDivisionBindingStep} counterUpdate={counterUpdate} />
+        <TokenList objects={snapshotTokens(cell)} objectCell={objectCell} showAllProperties={showAllProperties} isDivisionBindingStep={isDivisionBindingStep} counterUpdate={counterUpdate} />
       </div>
     </div>
   );
@@ -325,7 +340,17 @@ function ObjectProperties({ objects, showAllProperties, isDivisionBindingStep }:
   showAllProperties: boolean;
   isDivisionBindingStep: boolean;
 }) {
-  const entries = Object.entries(objects);
+  const entries = Object.entries(objects).map(([name, instance]: [string, any]) => [
+    name,
+    (() => {
+      const attributes = instance && typeof instance === 'object' && instance.id
+        ? Object.fromEntries(Object.entries(instance).filter(([key]) => !['id', 'alive', 'objects'].includes(key)))
+        : instance;
+      return attributes && typeof attributes === 'object' && Object.keys(attributes).length === 1 && 'value' in attributes
+        ? attributes.value
+        : attributes;
+    })()
+  ] as [string, any]);
   const defaultEntries = entries.filter(([name]) => DEFAULT_VISIBLE_CELL_PROPERTIES.includes(name));
   const remainingEntries = entries.filter(([name]) => !DEFAULT_VISIBLE_CELL_PROPERTIES.includes(name));
   const visibleRows: Array<{ key: string; label: string; isToken?: boolean; nested?: boolean; binding?: boolean }> = defaultEntries.flatMap(([name, value]) => {
@@ -365,9 +390,12 @@ function ObjectProperties({ objects, showAllProperties, isDivisionBindingStep }:
   );
 }
 function TokenEntry({ name, value, counterUpdate = null }: { name: string; value: any; counterUpdate?: any }) {
+  const properties = value && typeof value === 'object' && value.id
+    ? Object.fromEntries(Object.entries(value).filter(([key]) => !['id', 'alive', 'objects'].includes(key)))
+    : value;
   if (name === 'T_div_count') {
-    if (Number(value) === 0) return null;
-    const previous = counterUpdate?.counter_previous_bounds || 0;
+    if (Number(properties?.value) === 0) return null;
+    const previous = counterUpdate?.counter_previous_bound_count || 0;
     return (
       <div className="modal-token-box modal-counter-token">
         {previous > 0 ? (
@@ -375,14 +403,14 @@ function TokenEntry({ name, value, counterUpdate = null }: { name: string; value
         ) : (
           counterUpdate
             ? <span className="modal-new-counter">+ T_div_count</span>
-            : <span>{value} x T_div_count</span>
+            : <span>{properties?.value} x T_div_count</span>
         )}
       </div>
     );
   }
 
   if (name === 'E_div_count') {
-    const enzymeProperties = Object.entries(value);
+    const enzymeProperties = Object.entries(properties || {}).filter(([property]) => property.startsWith('binding_site_'));
     const visibleProperties = DEFAULT_VISIBLE_ENZYME_PROPERTIES === 'all'
       ? enzymeProperties
       : enzymeProperties.filter(([property]) => DEFAULT_VISIBLE_ENZYME_PROPERTIES.includes(property));
@@ -392,26 +420,22 @@ function TokenEntry({ name, value, counterUpdate = null }: { name: string; value
         <div className="modal-extra-properties modal-indented-properties">
           {visibleProperties.map(([property, propertyValue]) => (
             <div className="modal-property" key={property}>
-              {property === 'bounds' ? (
-                <>bounds: {propertyValue}</>
-              ) : (
-                <>{property}: {JSON.stringify(propertyValue)}</>
-              )}
+              {property}: {String(propertyValue)}
             </div>
           ))}
         </div>
       </div>
     );
   }
+  const tokenValue = properties && typeof properties === 'object' && 'value' in properties ? properties.value : properties;
   const tokenName = name.startsWith('E_') || name.startsWith('T_')
     ? <strong>{name}</strong>
     : name;
-  if (value === 1 || value === true) return <div className="modal-token-box">{tokenName}</div>;
-  if (value === 0 || value === false) return null;
-  return <div className="modal-token-box"><div>{tokenName}</div><div className="modal-property">{JSON.stringify(value)}</div></div>;
+  if (tokenValue === 1 || tokenValue === true) return <div className="modal-token-box">{tokenName}</div>;
+  if (tokenValue === 0 || tokenValue === false) return null;
+  return <div className="modal-token-box"><div>{tokenName}</div><div className="modal-property">{JSON.stringify(tokenValue)}</div></div>;
 }
 
-function parseObjectCell(label: string) {
-  const [, , ...name] = label.split(':');
-  return { title: name.join(':') };
+function parseObjectCell(id: string) {
+  return { title: id.replace(/^Cell_/, '') };
 }
