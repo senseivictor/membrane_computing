@@ -1,4 +1,5 @@
 import { SimObject } from './SimObject';
+import { Token } from './Token';
 
 /** A simulation container whose nested instances are keyed by their IDs. */
 export class Membrane extends SimObject {
@@ -29,7 +30,8 @@ export class Membrane extends SimObject {
 }
 
 export function createInstance(id: string, attributes: Record<string, any> = {}) {
-  return Object.assign(new SimObject(id), id.startsWith('T_') ? { binding_hook_1: 'unbound' } : {}, attributes);
+  const instance = id.startsWith('T_') ? new Token(id) : new SimObject(id);
+  return Object.assign(instance, attributes);
 }
 
 export function isInstance(value: any): boolean {
