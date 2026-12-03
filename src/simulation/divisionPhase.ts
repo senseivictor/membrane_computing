@@ -2,7 +2,7 @@ import { Membrane, createInstance } from '../model/Membrane';
 import { bindCounterToken, createEnzyme, getBoundEnzymeCount } from './counterEnzyme';
 import {
   cloneContainedCells, cloneTokens, findMembraneParent, getContainedCells,
-  getLivingMembranes, getObjectValue, getTokenObjects, setObjectValue, snapshotTree
+  getLivingMembranes, getObjectQuantity, getTokenObjects, setObjectQuantity, snapshotTree
 } from './membraneTree';
 
 /** Binds the start signal, transfers count tokens into the enzyme, then evaluates or divides. */
@@ -13,7 +13,7 @@ export function runDivisionPhase({ skin, nextId, random = Math.random }: any) {
 
   while (true) {
     const activeCells = getLivingMembranes(skin).filter(cell =>
-      cell.id.startsWith('Cell_gen') && getObjectValue(cell, 'T_div_start') &&
+      cell.id.startsWith('Cell_gen') && getObjectQuantity(cell, 'T_div_start') &&
       getContainedCells(cell).some(child => child.objects.R_div_start && !child.objects.R_div_start.hidden)
     );
     if (!activeCells.length) break;
@@ -27,11 +27,11 @@ export function runDivisionPhase({ skin, nextId, random = Math.random }: any) {
       const number = getContainedCells(cell).indexOf(objectCell) + 1;
       const name = objectCell.id.replace(/^Cell_/, '');
       delete cell.objects.T_div_start;
-      const previousCount = Number(getObjectValue(cell, 'T_div_count')) || 0;
-      setObjectValue(cell, 'T_div_count', previousCount + 1);
+      const previousCount = Number(getObjectQuantity(cell, 'T_div_count')) || 0;
+      setObjectQuantity(cell, 'T_div_count', previousCount + 1);
       objectCell.objects.R_div_start.bound = true;
       objectCell.objects.R_div_start.hidden = true;
-      objectCell.objects.T_div_start = createInstance('T_div_start', { value: 1 });
+      objectCell.objects.T_div_start = createInstance('T_div_start', { quantity: 1 });
       return { cell, objectCell, number, name, previousCount };
     });
     step++;
@@ -64,13 +64,13 @@ export function runDivisionPhase({ skin, nextId, random = Math.random }: any) {
     history.push({ step, title: `Counter Enzyme Binding - Round ${round}`, events: counterEvents, tree: snapshotTree(skin) });
 
     const genCells = getLivingMembranes(skin).filter(cell => cell.id.startsWith('Cell_gen'));
-    const evaluationReady = genCells.every(cell => getObjectValue(cell, 'T_eval') === 1);
+    const evaluationReady = genCells.every(cell => getObjectQuantity(cell, 'T_eval') === 1);
     if (evaluationReady) {
       step++;
       history.push({
         step,
         title: 'Evaluation Signal',
-        events: genCells.filter(cell => getObjectValue(cell, 'T_eval') === 1)
+        events: genCells.filter(cell => getObjectQuantity(cell, 'T_eval') === 1)
           .map(cell => ({ event: 'T_eval', message: `T_eval a fost emis in ${cell.id}` })),
         tree: snapshotTree(skin)
       });
@@ -80,8 +80,8 @@ export function runDivisionPhase({ skin, nextId, random = Math.random }: any) {
     bindings.forEach(({ cell: parent, objectCell, number, name }) => {
       const daughterObjects = () => {
         const objects = cloneTokens(getTokenObjects(parent));
-        objects.T_div_start = createInstance('T_div_start', { value: 1 });
-        objects.T_div_count = createInstance('T_div_count', { value: getBoundEnzymeCount(parent.objects.E_div_count) });
+        objects.T_div_start = createInstance('T_div_start', { quantity: 1 });
+        objects.T_div_count = createInstance('T_div_count', { quantity: getBoundEnzymeCount(parent.objects.E_div_count) });
         Object.keys(objects).filter(id => /^T_div_count_\d+$/.test(id)).forEach(id => delete objects[id]);
         objects.E_div_count = createEnzyme(Object.keys(parent.objects.E_div_count)
           .filter(key => key.startsWith('binding_site_')).length);

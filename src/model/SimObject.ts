@@ -4,7 +4,6 @@ export type BindingTarget = { type: 'T' | 'E'; name: string };
 export class SimObject {
   alive = true;
   declare bind_to?: BindingTarget;
-  [attribute: string]: any;
 
   constructor(id: string) {
     this.id = id;

@@ -1,1 +1,1 @@
-﻿export { runSimulationFromConfig } from './simulation/runSimulation';
+export { createInitialSimulation } from './simulation/runSimulation';

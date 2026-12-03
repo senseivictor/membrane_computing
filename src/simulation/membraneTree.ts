@@ -13,13 +13,13 @@ export function getTokenObjects(membrane: any): Record<string, any> {
   return Object.fromEntries(Object.entries(membrane.objects || {}).filter(([, value]) => !isMembraneObject(value)));
 }
 
-export function getObjectValue(container: any, id: string): any {
-  return container.objects[id]?.value;
+export function getObjectQuantity(container: any, id: string): any {
+  return container.objects[id]?.quantity;
 }
 
-export function setObjectValue(container: any, id: string, value: any) {
+export function setObjectQuantity(container: any, id: string, quantity: number) {
   if (!container.objects[id]) container.objects[id] = createInstance(id);
-  container.objects[id].value = value;
+  container.objects[id].quantity = quantity;
   return container.objects[id];
 }
 

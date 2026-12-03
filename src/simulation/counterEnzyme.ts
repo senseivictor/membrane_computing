@@ -1,4 +1,4 @@
-import { getObjectValue, setObjectValue } from './membraneTree';
+import { getObjectQuantity, setObjectQuantity } from './membraneTree';
 import { Enzyme } from '../model/Enzyme';
 import { createInstance } from '../model/Membrane';
 
@@ -18,7 +18,7 @@ export function getBoundEnzymeCount(enzyme: Record<string, any>) {
 /** Binds count tokens to available enzyme receptors and signals when they are full. */
 export function bindCounterToken(cell: any) {
   const enzyme = cell.objects.E_div_count;
-  const counterCount = Number(getObjectValue(cell, 'T_div_count')) || 0;
+  const counterCount = Number(getObjectQuantity(cell, 'T_div_count')) || 0;
   if (counterCount === 0 || !enzyme) return null;
 
   const sites = Object.keys(enzyme).filter(name => name.startsWith('binding_site_')).sort((a, b) =>
@@ -40,7 +40,7 @@ export function bindCounterToken(cell: any) {
   const total = getBoundEnzymeCount(enzyme);
   const full = total >= capacity;
   if (full) {
-    setObjectValue(cell, 'T_eval', 1);
+    setObjectQuantity(cell, 'T_eval', 1);
     delete cell.objects.T_div_start;
   }
   return { bound: total - previousBound, total, capacity, full };

@@ -1,41 +1,59 @@
-import { Membrane } from '../model/Membrane';
-import { runDivisionPhase } from './divisionPhase';
-import { snapshotTree } from './membraneTree';
-import { createEnzyme } from './counterEnzyme';
+import { Membrane } from "../model/Membrane";
+import { Token } from "../model/Token";
+import { Enzyme } from "../model/Enzyme";
+import { snapshotTree } from "./membraneTree";
 
-/** Builds the initial cell, puts every item cell inside it, and runs division to evaluation. */
-export function runSimulationFromConfig(items, itemNames = [], random = Math.random) {
-  const names = items.map((_, index) => itemNames[index] || `Item ${index + 1}`);
-  const skin = new Membrane('Cell_skin');
-  const firstCell = new Membrane('Cell_gen_0', {
-    T_div_start: 1,
-    E_div_count: createEnzyme(items.length + 1),
-    T_div_count: 0,
-    ...(items.length === 0 ? { T_eval: 1 } : {})
+/** Defines the explicit initial configuration. */
+export function createInitialSimulation() {
+  const skin = new Membrane("Cell_skin");
+  const firstCell = skin.add({ type: Membrane, name: "gen_0" });
+
+  firstCell.add({
+    type: Membrane,
+    name: "tent",
+    objects: [
+      { type: Token, name: "weight", quantity: 2 },
+      { type: Token, name: "quantity", quantity: 3 },
+    ],
+  });
+  firstCell.add({
+    type: Membrane,
+    name: "stove",
+    objects: [
+      { type: Token, name: "weight", quantity: 3 },
+      { type: Token, name: "quantity", quantity: 4 },
+    ],
   });
 
-  items.forEach((tokens, index) => {
-    firstCell.addObject(new Membrane(
-      `Cell_${names[index]}`,
-      { ...tokens, R_div_start: { bound: false, hidden: false } }
-    ));
+  firstCell.add({
+    type: Membrane,
+    name: "rope",
+    objects: [
+      { type: Token, name: "weight", quantity: 1 },
+      { type: Token, name: "quantity", quantity: 2 },
+    ],
   });
-  skin.addObject(firstCell);
 
-  let cellCounter = 0;
-  const nextId = () => `Cell_gen_${++cellCounter}`;
-  const history = runDivisionPhase({ skin, nextId, random });
-  const rules = [
-    { name: 'Bind_T_div_start_To_R_div_start_And_Increment_External_T_div_count', type: 'binding' },
-    { name: 'Bind_All_T_div_count_To_E_div_count', type: 'binding' },
-    { name: 'Emit_T_eval_When_E_div_count_Is_Full', type: 'signal' },
-    { name: 'Divide_Object_If_E_div_count_Is_Not_Full', type: 'division' }
-  ];
+  firstCell.add({
+    type: Token,
+    name: "div_start",
+    quantity: 1,
+  });
+  firstCell.add({
+    type: Enzyme,
+    name: "div_count",
+    receptorCount: 4,
+  });
 
   return {
-    title: `Knapsack - ${items.length} objects`,
-    rules,
-    steps: history,
-    metadata: { items: items.map((tokens, index) => ({ name: names[index], tokens })) }
+    title: "Knapsack - 3 objects",
+    tree: snapshotTree(skin),
+    metadata: {
+      items: [
+        { name: "tent", tokens: { weight: 2, quantity: 3 } },
+        { name: "stove", tokens: { weight: 3, quantity: 4 } },
+        { name: "rope", tokens: { weight: 1, quantity: 2 } },
+      ],
+    },
   };
 }

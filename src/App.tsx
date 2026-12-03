@@ -3,6 +3,7 @@ import { useState } from 'react';
 import JsonStepViewer from './components/JsonStepViewer';
 import { createInstance, Membrane } from './model/Membrane';
 import { BindingReference } from './model/SimObject';
+import { Token } from './model/Token';
 import { createEnzyme } from './simulation/counterEnzyme';
 
 function App() {
@@ -16,14 +17,24 @@ function App() {
 function SandboxPage() {
   const [skin] = useState(() => {
     const skinObjects: Record<string, any> = {
-      E_cell: createEnzyme(4, 'E_cell'),
-      T_random: createInstance('T_random', { bind_to: { type: 'E', name: 'cell' } })
+      E_cell: createEnzyme(1, 'E_cell'),
+      T_cell_1: createInstance('T_cell_1', { bind_to: { type: 'E', name: 'cell' } })
     };
     return new Membrane('Cell_skin', skinObjects);
   });
+  const [, setRenderVersion] = useState(0);
+
+  function bindAllTokens() {
+    const objects = Object.values(skin.objects);
+    for (const object of objects) {
+      if (object instanceof Token) object.findAndBind(objects);
+    }
+    setRenderVersion(version => version + 1);
+  }
 
   return (
     <main className="sandbox-page">
+      <button className="sandbox-bind-button" onClick={bindAllTokens}>Leagă toți tokenii</button>
       <pre>{formatDisplayEntries(skin.objects, 0).join('\n')}</pre>
     </main>
   );
