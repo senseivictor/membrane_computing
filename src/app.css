@@ -2,6 +2,8 @@
 html, body, #root { min-height: 100%; margin: 0; background: #08090f; color: #e2e8f0; font-family: Segoe UI, Arial, sans-serif; }
 body { overflow-y: auto; }
 .sandbox-page { padding: 24px 20px 60px; }
+.sandbox-bind-button { margin-bottom: 18px; padding: 8px 12px; border: 1px solid #334155; border-radius: 5px; background: #111827; color: #bfdbfe; cursor: pointer; font: 14px Segoe UI, Arial, sans-serif; }
+.sandbox-bind-button:hover { border-color: #60a5fa; background: #172033; }
 .sandbox-page pre { margin: 0; white-space: pre-wrap; font: 400 16px/1.8 Consolas, monospace; }
 .json-page { max-width: 1100px; margin: 0 auto; padding: 24px 20px 60px; }
 .division-tree-section { display: grid; justify-items: center; gap: 24px; }
