@@ -42,7 +42,7 @@ export function createInitialSimulation() {
   firstCell.add({
     type: Enzyme,
     name: "div_count",
-    receptorCount: 4,
+    binding_site: [{ type: Token, name: "div_count", quantity: 4 }],
   });
 
   return {

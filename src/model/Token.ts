@@ -19,10 +19,12 @@ export class Token extends SimObject {
     if (!target) return false;
 
     const targetFields = target as unknown as Record<string, any>;
-    const site = Object.keys(target)
-      .filter(key => key.startsWith('binding_site_'))
-      .sort((a, b) => Number(a.slice('binding_site_'.length)) - Number(b.slice('binding_site_'.length)))
-      .find(key => targetFields[key] === 'unbound');
+    const site = target.binding_site
+      ? target.findAvailableBindingSite(this)
+      : Object.keys(target)
+        .filter(key => key.startsWith('binding_site_'))
+        .sort((a, b) => Number(a.slice('binding_site_'.length)) - Number(b.slice('binding_site_'.length)))
+        .find(key => targetFields[key] === 'unbound');
     if (!site) return false;
 
     const tokenFields = this as unknown as Record<string, any>;

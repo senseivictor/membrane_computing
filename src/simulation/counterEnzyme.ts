@@ -1,12 +1,17 @@
 import { getObjectQuantity, setObjectQuantity } from './membraneTree';
 import { Enzyme } from '../model/Enzyme';
+import { Token } from '../model/Token';
+import type { BindingSiteSpec } from '../model/SimObject';
 import { createInstance } from '../model/Membrane';
 
 export const UNBOUND_RECEPTOR = 'unbound';
 
 /** Creates an enzyme with numbered, initially empty receptor slots. */
-export function createEnzyme(receptorCount: number, id = 'E_div_count') {
-  return new Enzyme(id, receptorCount);
+export function createEnzyme(
+  binding_site: BindingSiteSpec[] = [{ type: Token, name: 'div_count', quantity: 1 }],
+  id = 'E_div_count'
+) {
+  return new Enzyme(id, binding_site);
 }
 
 export function getBoundEnzymeCount(enzyme: Record<string, any>) {

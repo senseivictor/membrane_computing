@@ -17,7 +17,7 @@ function App() {
 function SandboxPage() {
   const [skin] = useState(() => {
     const skinObjects: Record<string, any> = {
-      E_cell: createEnzyme(1, 'E_cell'),
+      E_cell: createEnzyme([{ type: Token, name: 'cell', quantity: 1 }], 'E_cell'),
       T_cell_1: createInstance('T_cell_1', { bind_to: { type: 'E', name: 'cell' } })
     };
     return new Membrane('Cell_skin', skinObjects);

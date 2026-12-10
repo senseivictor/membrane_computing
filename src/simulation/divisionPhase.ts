@@ -1,4 +1,5 @@
 import { Membrane, createInstance } from '../model/Membrane';
+import { Token } from '../model/Token';
 import { bindCounterToken, createEnzyme, getBoundEnzymeCount } from './counterEnzyme';
 import {
   cloneContainedCells, cloneTokens, findMembraneParent, getContainedCells,
@@ -83,8 +84,12 @@ export function runDivisionPhase({ skin, nextId, random = Math.random }: any) {
         objects.T_div_start = createInstance('T_div_start', { quantity: 1 });
         objects.T_div_count = createInstance('T_div_count', { quantity: getBoundEnzymeCount(parent.objects.E_div_count) });
         Object.keys(objects).filter(id => /^T_div_count_\d+$/.test(id)).forEach(id => delete objects[id]);
-        objects.E_div_count = createEnzyme(Object.keys(parent.objects.E_div_count)
-          .filter(key => key.startsWith('binding_site_')).length);
+        objects.E_div_count = createEnzyme([{
+          type: Token,
+          name: 'div_count',
+          quantity: Object.keys(parent.objects.E_div_count)
+            .filter(key => /^binding_site_\d+$/.test(key)).length
+        }]);
         return objects;
       };
       const selectedDaughter = new Membrane(nextId(), daughterObjects());
