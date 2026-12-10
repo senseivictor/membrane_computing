@@ -1,0 +1,13 @@
+ok. da sa facem pe rand conceptul. Problema e sa aleg combinatia cu cea mai mare valoare si care sa nu depaseasca greautatea 5 a ghiozdanului.  Am 3 obiecte Tent, Stove, Rope, fiecare cu greutatea si valoarea sa.
+
+Configuratia celulei:
+am mambrana skin. in ea creez o celula/membrana numita GEN cu configuratia initiala: un token T_div_select cu binding_hook, o enzima E_div_count cu n receptori (n obiecte originale, in cazul acesta 3). o enzima E_weight_count cu m receptori (thresholdul de greutate cerut, in cazul acesta 5), o enzima E_DNA (cu n receptori de la n obiecte (3) + un receptor pentru enzima E_Value) si obiectele in sine, fiecare sub forma de celule, care isi contin n tokenii de greutate si m tokenii de valoare + cate un binding_site pentru tokenii de un anumit tip (aici T_div_select si T_eval) + T_DNA_<nume celula>. 
+1. Prin miscarea browniana tokenul div select se lipeste de receptorul unei celule random (in cod se face printr-o functie in care fiecare token isi cauta singur binding_site-uri disponibile anume pentru el)
+2. celula respectiva e unita cu tokenul, incepe diviziunea celulei GEN in doua celule: una care contine obiectul selectat si una care NU il contine. 
+3. La fiecare diviziune absolut tot continutul celulei GEN se copie exact cum era initial (token div select, enzima si obiectele care au ramas)
+4. La sfarsit de fiecare dividere, obiectul-celula divizat anterior, isi ascunde binding_site-ul pentru T_div_select si emite in membrana parinte (GEN) un token div_count, care se poate uni cu enzima E_div_count
+5. Tot la sfarsit de dividere, absolut fiecare obiect-celula, emite tokenul T_DNA_<nume celula> (la membrana superioara), care se va prinde de enzima E_DNA
+6. La urmatoarea iteratie, din nou fiecare token se lipeste de binding-siteul lui (si div_select si div_count)
+7. Se ajunge in momentul cand toate obiectele si-au ascuns receptorii, div_select nu se mai poate uni cu nimic, iar enzima div_count e plina cu tokeni div_count. in momentul cand enzima se umple, se creeaza n tokeni T_eval (dupa numarul n de T_div_count), care se unesc de receptorii celulelor si le dizolva membranele, lasand in membranele GEN obiectele expuse dinauntrul lor. 
+8. Tokenii de greutate se unesc cu enzima E_weight_count. Daca enzima e plina, se emite semnalul de distrugere a celulei respective si ea inceteaza sa mai existe
+9. Pentru celulele ramase, are loc evaluarea valorii...

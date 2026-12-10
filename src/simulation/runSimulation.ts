@@ -11,6 +11,7 @@ export function createInitialSimulation() {
   firstCell.add({
     type: Membrane,
     name: "tent",
+    binding_site: [{ type: Token, name: "div_select", quantity: 1 }],
     objects: [
       { type: Token, name: "weight", quantity: 2 },
       { type: Token, name: "quantity", quantity: 3 },
@@ -19,15 +20,17 @@ export function createInitialSimulation() {
   firstCell.add({
     type: Membrane,
     name: "stove",
+    binding_site: [{ type: Token, name: "div_select", quantity: 1 }],
     objects: [
       { type: Token, name: "weight", quantity: 3 },
-      { type: Token, name: "quantity", quantity: 4 },
+      { type: Token, name: "quantity", quantity: 2 },
     ],
   });
 
   firstCell.add({
     type: Membrane,
     name: "rope",
+    binding_site: [{ type: Token, name: "div_select", quantity: 1 }],
     objects: [
       { type: Token, name: "weight", quantity: 1 },
       { type: Token, name: "quantity", quantity: 2 },
@@ -36,8 +39,9 @@ export function createInitialSimulation() {
 
   firstCell.add({
     type: Token,
-    name: "div_start",
+    name: "div_select",
     quantity: 1,
+    bind_to: { type: "C" },
   });
   firstCell.add({
     type: Enzyme,
@@ -47,6 +51,7 @@ export function createInitialSimulation() {
 
   return {
     title: "Knapsack - 3 objects",
+    skin,
     tree: snapshotTree(skin),
     metadata: {
       items: [

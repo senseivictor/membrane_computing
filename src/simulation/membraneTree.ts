@@ -28,6 +28,14 @@ export function snapshotTree(instance: any): any {
     key,
     key === 'objects'
       ? Object.fromEntries(Object.entries(value as Record<string, any>).map(([id, object]) => [id, snapshotTree(object)]))
+      : /^binding_site_\d+$/.test(key) && instance.getBindingSiteMetadata?.(key)
+        ? {
+            type: instance.getBindingSiteMetadata(key).type,
+            name: instance.getBindingSiteMetadata(key).name,
+            bound: value instanceof BindingReference ? value.toString() : value,
+            onBind: instance.getBindingSiteMetadata(key).onBind,
+            ...(instance.id.startsWith('Cell_') ? { hidden: instance.isBindingSiteHidden(key) } : {})
+          }
       : value instanceof BindingReference ? value.toString()
         : value && typeof value === 'object' ? { ...value } : value
   ]));

@@ -30,6 +30,8 @@ body { overflow-y: auto; }
 .cell-modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: #000b; }
 .cell-modal { width: min(760px, 100%); max-height: min(85vh, 900px); display: flex; flex-direction: column; overflow: hidden; border-radius: 8px; background: #0d1117; box-shadow: 0 20px 70px #0009; }
 .cell-modal-header { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; }
+.cell-modal-actions { display: flex; gap: 8px; margin-left: auto; }
+.cell-modal-actions .sandbox-bind-button { margin: 0; }
 .cell-modal-header h2 { margin: 0; color: #93c5fd; font: 600 16px/1.4 Consolas, monospace; }
 .cell-modal-header span { color: #64748b; font-size: 12px; }
 .cell-modal-close { border: 0; background: transparent; color: #94a3b8; cursor: pointer; font-size: 24px; }

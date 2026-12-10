@@ -14,33 +14,23 @@ export class Token extends SimObject {
   findAndBind(objects: SimObject[]): boolean {
     if (!this.bind_to) return false;
 
-    const targetId = `${this.bind_to.type}_${this.bind_to.name}`;
-    const target = objects.find(object => object.id === targetId);
-    if (!target) return false;
-
-    const targetFields = target as unknown as Record<string, any>;
-    const site = target.binding_site
-      ? target.findAvailableBindingSite(this)
-      : Object.keys(target)
-        .filter(key => key.startsWith('binding_site_'))
-        .sort((a, b) => Number(a.slice('binding_site_'.length)) - Number(b.slice('binding_site_'.length)))
-        .find(key => targetFields[key] === 'unbound');
-    if (!site) return false;
-
-    const tokenFields = this as unknown as Record<string, any>;
     const hookNames = Object.keys(this)
       .filter(key => key.startsWith('binding_hook_'))
       .sort((a, b) => Number(a.slice('binding_hook_'.length)) - Number(b.slice('binding_hook_'.length)));
-    let hook = hookNames.find(key => tokenFields[key] === 'unbound');
-    if (!hook) {
-      let next = 1;
-      while (`binding_hook_${next}` in tokenFields) next++;
-      hook = `binding_hook_${next}`;
-      tokenFields[hook] = 'unbound';
-    }
+    const availableHook = hookNames.find(key => (this as any)[key] === 'unbound');
+    if (!availableHook) return false;
+    const hookNumber = Number(availableHook.slice('binding_hook_'.length));
 
-    targetFields[site] = new BindingReference(this, hook);
-    tokenFields[hook] = new BindingReference(target, site);
-    return true;
+    const candidates = objects.filter(object => {
+      if (this.bind_to!.name !== undefined) return object.id === `${this.bind_to!.type}_${this.bind_to!.name}`;
+      return this.bind_to!.type === 'C'
+        ? object.id.startsWith('Cell_')
+        : object.id.startsWith(`${this.bind_to!.type}_`);
+    });
+    for (const target of candidates) {
+      const site = target.findAvailableBindingSite(this);
+      if (site && target.bindToSite(this, site, hookNumber)) return true;
+    }
+    return false;
   }
 }
