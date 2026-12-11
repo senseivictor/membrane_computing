@@ -88,7 +88,7 @@ export function runDivisionPhase({ skin, nextId, random = Math.random }: any) {
           type: Token,
           name: 'div_count',
           quantity: Object.keys(parent.objects.E_div_count)
-            .filter(key => /^binding_site_\d+$/.test(key)).length
+            .filter(key => /^situs_\d+$/.test(key)).length
         }]);
         return objects;
       };

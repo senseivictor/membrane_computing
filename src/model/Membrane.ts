@@ -3,8 +3,8 @@ import { Token } from './Token';
 import { Enzyme } from './Enzyme';
 
 export type MembraneObjectSpec =
-  | { type: typeof Membrane; name: string; objects?: MembraneObjectSpec[]; binding_site?: MembraneBindingSiteSpec[] }
-  | { type: typeof Enzyme; name: string; binding_site?: BindingSiteSpec[] }
+  | { type: typeof Membrane; name: string; objects?: MembraneObjectSpec[]; situs?: MembraneBindingSiteSpec[] }
+  | { type: typeof Enzyme; name: string; situs?: BindingSiteSpec[] }
   | { type: typeof Token; name: string; quantity?: number; bind_to?: BindingTarget };
 
 export type MembraneBindingSiteSpec = BindingSiteSpec & { hidden?: boolean };
@@ -13,7 +13,7 @@ const membraneParents = new WeakMap<Membrane, Membrane>();
 /** A simulation container whose nested instances are keyed by their IDs. */
 export class Membrane extends SimObject {
   objects: Record<string, any>;
-  declare binding_site?: MembraneBindingSiteSpec[];
+  declare situs?: MembraneBindingSiteSpec[];
 
   constructor(id: string, objects: Record<string, any> = {}, attributes: Record<string, any> = {}) {
     super(id);
@@ -31,8 +31,8 @@ export class Membrane extends SimObject {
     return instance;
   }
 
-  add(spec: { type: typeof Membrane; name: string; objects?: MembraneObjectSpec[]; binding_site?: MembraneBindingSiteSpec[] }): Membrane;
-  add(spec: { type: typeof Enzyme; name: string; binding_site?: BindingSiteSpec[] }): Enzyme;
+  add(spec: { type: typeof Membrane; name: string; objects?: MembraneObjectSpec[]; situs?: MembraneBindingSiteSpec[] }): Membrane;
+  add(spec: { type: typeof Enzyme; name: string; situs?: BindingSiteSpec[] }): Enzyme;
   add(spec: { type: typeof Token; name: string; quantity: 1; bind_to?: BindingTarget }): Token;
   add(spec: { type: typeof Token; name: string; quantity: number; bind_to?: BindingTarget }): Token[];
   add(spec: { type: typeof Token; name: string; quantity?: undefined; bind_to?: BindingTarget }): Token;
@@ -43,7 +43,7 @@ export class Membrane extends SimObject {
     if (spec.type === Membrane) {
       const membraneSpec = spec as Extract<MembraneObjectSpec, { type: typeof Membrane }>;
       const instance = new Membrane(id);
-      if (membraneSpec.binding_site) instance.configureBindingSites(membraneSpec.binding_site);
+      if (membraneSpec.situs) instance.configureBindingSites(membraneSpec.situs);
       for (const child of membraneSpec.objects ?? []) instance.add(child);
       this.objects[id] = instance;
       membraneParents.set(instance, this);
@@ -51,7 +51,7 @@ export class Membrane extends SimObject {
     }
     if (spec.type === Enzyme) {
       const enzymeSpec = spec as Extract<MembraneObjectSpec, { type: typeof Enzyme }>;
-      const instance = new Enzyme(id, enzymeSpec.binding_site);
+      const instance = new Enzyme(id, enzymeSpec.situs);
       this.objects[id] = instance;
       return instance;
     }
@@ -105,9 +105,9 @@ export class Membrane extends SimObject {
 
 function cloneMembrane(source: Membrane, id: string): Membrane {
   const clone = new Membrane(id);
-  if (source.binding_site) clone.configureBindingSites(source.binding_site);
+  if (source.situs) clone.configureBindingSites(source.situs);
   for (const [key, value] of Object.entries(source)) {
-    if (key === 'id' || key === 'alive' || key === 'objects' || key === 'binding_site' || /^binding_site_\d+$/.test(key)) continue;
+    if (key === 'id' || key === 'alive' || key === 'objects' || key === 'situs' || /^situs_\d+$/.test(key)) continue;
     clone[key] = value;
   }
   for (const [key, value] of Object.entries(source.objects)) {
@@ -120,19 +120,19 @@ function cloneMembrane(source: Membrane, id: string): Membrane {
 function cloneContainedObject(source: any): any {
   let clone: any;
   if (source instanceof Membrane) return cloneMembrane(source, source.id);
-  if (source instanceof Enzyme) clone = new Enzyme(source.id, source.binding_site);
+  if (source instanceof Enzyme) clone = new Enzyme(source.id, source.situs);
   else if (source instanceof Token) clone = new Token(source.id);
   else clone = new SimObject(source.id);
 
   for (const [key, value] of Object.entries(source)) {
-    if (key === 'id' || key === 'alive' || key === 'objects' || key === 'binding_site' ||
-      /^binding_(site|hook)_\d+$/.test(key)) continue;
+    if (key === 'id' || key === 'alive' || key === 'objects' || key === 'situs' ||
+      /^(situs|hook)_\d+$/.test(key)) continue;
     clone[key] = value;
   }
   clone.alive = source.alive;
   for (const key of Object.keys(source)) {
-    if (/^binding_site_\d+$/.test(key)) clone[key] = 'unbound';
-    if (/^binding_hook_\d+$/.test(key)) clone[key] = 'unbound';
+    if (/^situs_\d+$/.test(key)) clone[key] = 'unbound';
+    if (/^hook_\d+$/.test(key)) clone[key] = 'unbound';
   }
   return clone;
 }

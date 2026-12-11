@@ -8,15 +8,15 @@ export const UNBOUND_RECEPTOR = 'unbound';
 
 /** Creates an enzyme with numbered, initially empty receptor slots. */
 export function createEnzyme(
-  binding_site: BindingSiteSpec[] = [{ type: Token, name: 'div_count', quantity: 1 }],
+  situs: BindingSiteSpec[] = [{ type: Token, name: 'div_count', quantity: 1 }],
   id = 'E_div_count'
 ) {
-  return new Enzyme(id, binding_site);
+  return new Enzyme(id, situs);
 }
 
 export function getBoundEnzymeCount(enzyme: Record<string, any>) {
   return Object.entries(enzyme).filter(([name, value]) =>
-    name.startsWith('binding_site_') && value !== UNBOUND_RECEPTOR
+    name.startsWith('situs_') && value !== UNBOUND_RECEPTOR
   ).length;
 }
 
@@ -26,8 +26,8 @@ export function bindCounterToken(cell: any) {
   const counterCount = Number(getObjectQuantity(cell, 'T_div_count')) || 0;
   if (counterCount === 0 || !enzyme) return null;
 
-  const sites = Object.keys(enzyme).filter(name => name.startsWith('binding_site_')).sort((a, b) =>
-    Number(a.slice('binding_site_'.length)) - Number(b.slice('binding_site_'.length))
+  const sites = Object.keys(enzyme).filter(name => name.startsWith('situs_')).sort((a, b) =>
+    Number(a.slice('situs_'.length)) - Number(b.slice('situs_'.length))
   );
   const capacity = sites.length;
   const previousBound = getBoundEnzymeCount(enzyme);
@@ -38,7 +38,7 @@ export function bindCounterToken(cell: any) {
     if (enzyme[site] === UNBOUND_RECEPTOR && nextTokenNumber <= previousBound + counterCount) {
       const tokenId = `T_div_count_${nextTokenNumber}`;
       cell.objects[tokenId] ||= createInstance(tokenId, { bind_to: { type: 'E', name: 'div_count' } });
-      if (!enzyme.bindToken(cell.objects[tokenId], Number(site.slice('binding_site_'.length)))) break;
+      if (!enzyme.bindToken(cell.objects[tokenId], Number(site.slice('situs_'.length)))) break;
       nextTokenNumber++;
     }
   }

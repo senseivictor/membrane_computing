@@ -18,25 +18,25 @@ function snapshotTokens(cell: any): Record<string, any> {
 }
 
 function isHiddenProperty(property: string) {
-  return property === 'id' || property === 'alive' || property === 'objects' || property === 'binding_site';
+  return property === 'id' || property === 'alive' || property === 'objects' || property === 'situs';
 }
 
 function displayProperties(value: Record<string, any>): [string, any][] {
   const entries = Object.entries(value).filter(([property, propertyValue]) =>
     !isHiddenProperty(property) &&
-    !(/^binding_site_\d+$/.test(property) && propertyValue && typeof propertyValue === 'object' && propertyValue.hidden === true)
+    !(/^situs_\d+$/.test(property) && propertyValue && typeof propertyValue === 'object' && propertyValue.hidden === true)
   );
-  const sites = Array.isArray(value.binding_site)
-    ? value.binding_site
-    : value.binding_site && typeof value.binding_site === 'object'
-      ? Object.values(value.binding_site)
+  const sites = Array.isArray(value.situs)
+    ? value.situs
+    : value.situs && typeof value.situs === 'object'
+      ? Object.values(value.situs)
       : [];
   let siteNumber = 1;
   const siteDetails = new Map<string, { type: any; name: any }>();
 
   for (const site of sites) {
     for (let index = 0; index < (site.quantity || 0); index++) {
-      siteDetails.set(`binding_site_${siteNumber++}`, { type: site.type, name: site.name });
+      siteDetails.set(`situs_${siteNumber++}`, { type: site.type, name: site.name });
     }
   }
 

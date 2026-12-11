@@ -7,7 +7,7 @@ export type BindingSiteAction = 'hide_this_site' | 'divide_cell';
 export type BindingSiteSpec = { type: typeof Token; name: string; quantity: number; onBind?: BindingSiteAction[] };
 export type BindingSiteConfig = BindingSiteSpec & { hidden?: boolean };
 
-type BindingSiteMetadata = { name: string; type: typeof Token; onBind: BindingSiteAction[]; initiallyHidden: boolean };
+type BindingSiteMetadata = { name: string; type: typeof Token; onBind?: BindingSiteAction[]; initiallyHidden: boolean };
 const bindingSiteMetadata = new WeakMap<SimObject, Record<string, BindingSiteMetadata>>();
 const hiddenBindingSites = new WeakMap<SimObject, Set<string>>();
 
@@ -15,7 +15,7 @@ export class SimObject {
   alive = true;
   declare bind_to?: BindingTarget;
   declare quantity?: number;
-  declare binding_site?: BindingSiteSpec[];
+  declare situs?: BindingSiteSpec[];
 
   constructor(id: string) {
     this.id = id;
@@ -23,23 +23,23 @@ export class SimObject {
 
   id: string;
 
-  configureBindingSites(binding_site: BindingSiteConfig[]) {
-    this.binding_site = binding_site;
+  configureBindingSites(situs: BindingSiteConfig[]) {
+    this.situs = situs;
     const fields = this as unknown as Record<string, any>;
     const metadata: Record<string, BindingSiteMetadata> = {};
     const hiddenSites = new Set<string>();
     let siteNumber = 1;
-    for (const receptor of binding_site) {
+    for (const receptor of situs) {
       if (!Number.isInteger(receptor.quantity) || receptor.quantity < 0) {
         throw new RangeError('Binding site quantity must be a non-negative integer.');
       }
       for (let index = 0; index < receptor.quantity; index++) {
-        const site = `binding_site_${siteNumber++}`;
+        const site = `situs_${siteNumber++}`;
         fields[site] = 'unbound';
         metadata[site] = {
           name: receptor.name,
           type: receptor.type,
-          onBind: receptor.onBind ?? [],
+          ...(receptor.onBind !== undefined ? { onBind: receptor.onBind } : {}),
           initiallyHidden: receptor.hidden === true
         };
         if (receptor.hidden) hiddenSites.add(site);
@@ -80,8 +80,8 @@ export class SimObject {
     const tokenName = token.id.replace(/^T_/, '').replace(/_\d+$/, '');
     const fields = this as unknown as Record<string, any>;
     return Object.keys(this)
-      .filter(key => /^binding_site_\d+$/.test(key))
-      .sort((a, b) => Number(a.slice('binding_site_'.length)) - Number(b.slice('binding_site_'.length)))
+      .filter(key => /^situs_\d+$/.test(key))
+      .sort((a, b) => Number(a.slice('situs_'.length)) - Number(b.slice('situs_'.length)))
       .find(site => {
         const metadata = bindingSiteMetadata.get(this)?.[site];
         return !this.isBindingSiteHidden(site) && (!metadata || metadata.name === tokenName) && fields[site] === 'unbound';
@@ -92,7 +92,7 @@ export class SimObject {
     const fields = this as unknown as Record<string, any>;
     if (this.findAvailableBindingSite(token) !== site || fields[site] !== 'unbound') return false;
     const tokenFields = token as unknown as Record<string, any>;
-    const hook = `binding_hook_${hookNumber}`;
+    const hook = `hook_${hookNumber}`;
     if (!(hook in tokenFields)) tokenFields[hook] = 'unbound';
     if (tokenFields[hook] !== 'unbound') return false;
     fields[site] = new BindingReference(token, hook);
