@@ -20,5 +20,5 @@ Vizualizator:
 2. in membrane sunt vizibile obiectele gen enzime, tokeni, compusi tot sub forma de cercuri colorate (enzimele si compusii mai mari, iar tokenii mai mici)
 3. tot vizualizatorul e svg, ceea ce inseamna ca poti da zoom cat vrei fara sa arate rau. poti apasa pe o celula specifica si sa se faca zoom pe ea si sa ii vezi toate obiectele din ea.
 4. fiecare celula are starea ei proprie si toate computarile sunt facute in paralel (adica o celula inca poate fi in procesul de dividere, dar alta a inceput sa isi evalueze valoarea, etc.)
-5. cand dai zoom pe o celula, sa scrie l ace pas anume se afla
+5. cand dai zoom pe o celula, sa scrie la ce pas anume se afla (1-2 fraze de text de asupra celulei ca sa fie clar procesul)
 6. pasii sunt controlati global si poti seta pasul la care te afli dintru-un input box cu sageti forward si back. daca face drag pe input box, pasii automat se duc in directia respectiva, iar numarul depinde de cat de departe tragi.

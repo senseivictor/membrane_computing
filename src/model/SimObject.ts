@@ -1,13 +1,14 @@
 import type { Token } from './Token';
+import type { Enzyme } from './Enzyme';
 import { runBindingAction } from '../simulation/bindingActions';
 
 /** Common identity and lifecycle fields for every simulation object. */
 export type BindingTarget = { type: 'T' | 'E' | 'C'; name?: string };
-export type BindingSiteAction = 'hide_this_site' | 'divide_cell';
-export type BindingSiteSpec = { type: typeof Token; name: string; quantity: number; onBind?: BindingSiteAction[] };
+export type BindingSiteAction = 'hide_this_site' | 'divide_cell' | 'dissolve_cell';
+export type BindingSiteSpec = { type: typeof Token | typeof Enzyme; name: string; quantity: number; onBind?: BindingSiteAction[] };
 export type BindingSiteConfig = BindingSiteSpec & { hidden?: boolean };
 
-type BindingSiteMetadata = { name: string; type: typeof Token; onBind?: BindingSiteAction[]; initiallyHidden: boolean };
+type BindingSiteMetadata = { name: string; type: typeof Token | typeof Enzyme; onBind?: BindingSiteAction[]; initiallyHidden: boolean };
 const bindingSiteMetadata = new WeakMap<SimObject, Record<string, BindingSiteMetadata>>();
 const hiddenBindingSites = new WeakMap<SimObject, Set<string>>();
 
@@ -77,7 +78,7 @@ export class SimObject {
     const targetType = this.id.startsWith('Cell_') ? 'C' : this.id.startsWith('E_') ? 'E' : 'T';
     const targetName = this.id.replace(/^(?:Cell|E|T)_/, '');
     if (token.bind_to?.type !== targetType || (token.bind_to.name !== undefined && token.bind_to.name !== targetName)) return undefined;
-    const tokenName = token.id.replace(/^T_/, '').replace(/_\d+$/, '');
+    const tokenName = token.id.replace(/^(?:T|E)_/, '').replace(/_\d+$/, '');
     const fields = this as unknown as Record<string, any>;
     return Object.keys(this)
       .filter(key => /^situs_\d+$/.test(key))
@@ -99,6 +100,36 @@ export class SimObject {
     tokenFields[hook] = new BindingReference(this, site);
     this.runBindingActions(site, token);
     return true;
+  }
+
+  /** Searches compatible targets via Brownian random choice and binds the first free hook. */
+  findAndBindWithBrownian(objects: SimObject[], random: () => number = Math.random): boolean {
+    if (!this.bind_to) return false;
+    const fields = this as unknown as Record<string, any>;
+    const hookNames = Object.keys(fields)
+      .filter(key => /^hook_\d+$/.test(key))
+      .sort((a, b) => Number(a.slice('hook_'.length)) - Number(b.slice('hook_'.length)));
+    const availableHook = hookNames.find(key => fields[key] === 'unbound');
+    if (!availableHook) return false;
+    const hookNumber = Number(availableHook.slice('hook_'.length));
+
+    const candidates = objects.filter(object => {
+      if (!object.alive) return false;
+      if (this.bind_to!.name !== undefined) return object.id === `${this.bind_to!.type}_${this.bind_to!.name}`;
+      return this.bind_to!.type === 'C'
+        ? object.id.startsWith('Cell_')
+        : object.id.startsWith(`${this.bind_to!.type}_`);
+    });
+
+    const matches: Array<{ target: SimObject; site: string }> = [];
+    for (const target of candidates) {
+      const site = target.findAvailableBindingSite(this);
+      if (site) matches.push({ target, site });
+    }
+    if (!matches.length) return false;
+
+    const chosen = matches[Math.floor(random() * matches.length)];
+    return chosen.target.bindToSite(this, chosen.site, hookNumber);
   }
 
   private runBindingActions(site: string, token: SimObject) {

@@ -1,56 +1,12 @@
-import { Membrane } from "../model/Membrane";
-import { Token } from "../model/Token";
-import { Enzyme } from "../model/Enzyme";
-import { snapshotTree } from "./membraneTree";
+import { snapshotTree } from './membraneTree';
+import { buildInitialSkin, DEFAULT_KNAPSACK_CONFIG } from './knapsackSimulation';
 
-/** Defines the explicit initial configuration. */
+/** Builds the initial Cell_skin -> Cell_gen_0 configuration from algorithm.txt. */
 export function createInitialSimulation() {
-  const skin = new Membrane("Cell_skin");
-  const firstCell = skin.add({ type: Membrane, name: "gen_0" });
-
-  firstCell.add({
-    type: Membrane,
-    name: "tent",
-    situs: [{ type: Token, name: "div_select", quantity: 1 }],
-    objects: [
-      { type: Token, name: "weight", quantity: 2 },
-      { type: Token, name: "quantity", quantity: 3 },
-    ],
-  });
-  firstCell.add({
-    type: Membrane,
-    name: "stove",
-    situs: [{ type: Token, name: "div_select", quantity: 1 }],
-    objects: [
-      { type: Token, name: "weight", quantity: 3 },
-      { type: Token, name: "quantity", quantity: 2 },
-    ],
-  });
-
-  firstCell.add({
-    type: Membrane,
-    name: "rope",
-    situs: [{ type: Token, name: "div_select", quantity: 1 }],
-    objects: [
-      { type: Token, name: "weight", quantity: 1 },
-      { type: Token, name: "quantity", quantity: 2 },
-    ],
-  });
-
-  firstCell.add({
-    type: Token,
-    name: "div_select",
-    quantity: 1,
-    bind_to: { type: "C" },
-  });
-  firstCell.add({
-    type: Enzyme,
-    name: "div_count",
-    situs: [{ type: Token, name: "div_count", quantity: 3 }],
-  });
+  const skin = buildInitialSkin(DEFAULT_KNAPSACK_CONFIG);
 
   return {
     skin,
-    tree: snapshotTree(skin),
+    tree: snapshotTree(skin)
   };
 }

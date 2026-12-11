@@ -4,7 +4,7 @@ import { Enzyme } from './Enzyme';
 
 export type MembraneObjectSpec =
   | { type: typeof Membrane; name: string; objects?: MembraneObjectSpec[]; situs?: MembraneBindingSiteSpec[] }
-  | { type: typeof Enzyme; name: string; situs?: BindingSiteSpec[] }
+  | { type: typeof Enzyme; name: string; situs?: BindingSiteSpec[]; bind_to?: BindingTarget }
   | { type: typeof Token; name: string; quantity?: number; bind_to?: BindingTarget };
 
 export type MembraneBindingSiteSpec = BindingSiteSpec & { hidden?: boolean };
@@ -32,7 +32,7 @@ export class Membrane extends SimObject {
   }
 
   add(spec: { type: typeof Membrane; name: string; objects?: MembraneObjectSpec[]; situs?: MembraneBindingSiteSpec[] }): Membrane;
-  add(spec: { type: typeof Enzyme; name: string; situs?: BindingSiteSpec[] }): Enzyme;
+  add(spec: { type: typeof Enzyme; name: string; situs?: BindingSiteSpec[]; bind_to?: BindingTarget }): Enzyme;
   add(spec: { type: typeof Token; name: string; quantity: 1; bind_to?: BindingTarget }): Token;
   add(spec: { type: typeof Token; name: string; quantity: number; bind_to?: BindingTarget }): Token[];
   add(spec: { type: typeof Token; name: string; quantity?: undefined; bind_to?: BindingTarget }): Token;
@@ -51,12 +51,12 @@ export class Membrane extends SimObject {
     }
     if (spec.type === Enzyme) {
       const enzymeSpec = spec as Extract<MembraneObjectSpec, { type: typeof Enzyme }>;
-      const instance = new Enzyme(id, enzymeSpec.situs);
+      const instance = new Enzyme(id, enzymeSpec.situs, enzymeSpec.bind_to);
       this.objects[id] = instance;
       return instance;
     }
 
-    const tokenSpec = spec as Extract<MembraneObjectSpec, { type: typeof Token }>;
+    const tokenSpec = spec as { type: typeof Token; name: string; quantity?: number; bind_to?: BindingTarget };
     const quantity = tokenSpec.quantity ?? 1;
     if (!Number.isInteger(quantity) || quantity < 0) {
       throw new RangeError('Token quantity must be a non-negative integer.');
@@ -87,6 +87,32 @@ export class Membrane extends SimObject {
     return true;
   }
 
+  dissolveCell() {
+    const parent = membraneParents.get(this);
+    if (!parent) return false;
+    delete parent.objects[this.id];
+    for (const child of Object.values(this.objects)) {
+      if (!child || !child.alive) continue;
+      if (child instanceof Membrane) {
+        parent.addObject(child);
+        continue;
+      }
+      // Release tokens/ions into parent membrane without overwriting existing IDs.
+      let releaseId = child.id;
+      if (releaseId in parent.objects) {
+        const base = child.id.replace(/_\d+$/, '');
+        let next = 1;
+        while (`${base}_${next}` in parent.objects) next++;
+        releaseId = `${base}_${next}`;
+        child.id = releaseId;
+      }
+      parent.objects[releaseId] = child;
+    }
+    this.objects = {};
+    this.alive = false;
+    return true;
+  }
+
   divideCell() {
     const parent = membraneParents.get(this);
     if (!parent) return [];
@@ -105,7 +131,14 @@ export class Membrane extends SimObject {
 
 function cloneMembrane(source: Membrane, id: string): Membrane {
   const clone = new Membrane(id);
-  if (source.situs) clone.configureBindingSites(source.situs);
+  if (source.situs) {
+    clone.configureBindingSites(source.situs);
+    for (const key of Object.keys(source)) {
+      if (/^situs_\d+$/.test(key) && source.isBindingSiteHidden(key)) {
+        clone.setBindingSiteHidden(key, true);
+      }
+    }
+  }
   for (const [key, value] of Object.entries(source)) {
     if (key === 'id' || key === 'alive' || key === 'objects' || key === 'situs' || /^situs_\d+$/.test(key)) continue;
     clone[key] = value;
@@ -120,7 +153,7 @@ function cloneMembrane(source: Membrane, id: string): Membrane {
 function cloneContainedObject(source: any): any {
   let clone: any;
   if (source instanceof Membrane) return cloneMembrane(source, source.id);
-  if (source instanceof Enzyme) clone = new Enzyme(source.id, source.situs);
+  if (source instanceof Enzyme) clone = new Enzyme(source.id, source.situs, source.bind_to);
   else if (source instanceof Token) clone = new Token(source.id);
   else clone = new SimObject(source.id);
 
