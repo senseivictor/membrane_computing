@@ -46,17 +46,17 @@ function getPhaseColor(phase: GenCellVisualSnapshot['phase']): string {
     case 'weight_filtering':
       return '#fb923c';
     case 'apoptosis':
+    case 'acid_dissolving':
       return '#ef4444';
-    case 'value_binding':
-    case 'value_producing':
+    case 'value_evaluating':
       return '#34d399';
   }
 }
 
-function getComboAccentColor(activity: number): string {
-  if (activity >= 0.55) return '#10b981';
-  if (activity >= 0.45) return '#22d3ee';
-  if (activity >= 0.35) return '#a78bfa';
+function getComboAccentColor(chemicalResistance: number): string {
+  if (chemicalResistance >= 5) return '#10b981';
+  if (chemicalResistance >= 3) return '#22d3ee';
+  if (chemicalResistance >= 1) return '#a78bfa';
   return '#64748b';
 }
 
@@ -398,7 +398,9 @@ export const MembraneSvgVisualizer: React.FC<MembraneSvgVisualizerProps> = ({
             fontFamily="Consolas, monospace"
             fontWeight={600}
           >
-            Cell_skin (R = {snapshot.skinRadius})
+            {snapshot.skinAcidity > 0
+              ? `Cell_skin · Aciditate: ${snapshot.skinAcidity.toFixed(2)}`
+              : 'Cell_skin'}
           </text>
         </g>
 
@@ -500,8 +502,8 @@ const CompoundNode: React.FC<{ compound: ProteinCompoundSnapshot; zoomRatio: num
   zoomRatio
 }) => {
   const isDestabilized = compound.status === 'destabilized';
-  const color = getComboAccentColor(compound.activity);
-  const r = 13 + compound.activity * 5;
+  const color = getComboAccentColor(compound.chemicalResistance);
+  const r = 13 + Math.min(6, compound.chemicalResistance * 0.7);
 
   return (
     <g
@@ -526,7 +528,7 @@ const CompoundNode: React.FC<{ compound: ProteinCompoundSnapshot; zoomRatio: num
           fontSize={Math.max(6.5, 9 / Math.min(2.2, Math.sqrt(zoomRatio)))}
           fontFamily="Consolas, monospace"
         >
-          PC[{compound.dnaMask}] A={compound.activity.toFixed(2)}
+          PC_val[{compound.dnaMask}] Rez={compound.chemicalResistance}
         </text>
       )}
       {isDestabilized && (
@@ -537,7 +539,7 @@ const CompoundNode: React.FC<{ compound: ProteinCompoundSnapshot; zoomRatio: num
         />
       )}
       <title>
-        {`${compound.id} (${compound.comboLabel}) | V=${compound.value}, W=${compound.weight}, pH=${compound.pH.toFixed(2)}, A=${compound.activity.toFixed(3)} | ${isDestabilized ? 'Destabilizat (în dizolvare)' : 'Activ'}`}
+        {`${compound.id} (${compound.comboLabel}) | V=${compound.value}, W=${compound.weight}, Aciditate=${compound.acidity}, Rezistență=${compound.chemicalResistance} | ${isDestabilized ? 'Se dizolvă (mediu prea acid)' : 'Activ'}`}
       </title>
     </g>
   );
@@ -560,30 +562,25 @@ const GenCellNode: React.FC<{
 
   // Acidity cytoplasm tint for cells in value evaluation.
   const acidityAlpha =
-    cell.phase === 'value_binding' || cell.phase === 'value_producing'
+    cell.phase === 'value_evaluating'
       ? Math.min(0.32, 0.08 + cell.totalValue * 0.032)
       : 0.06;
   const fillTint =
-    cell.phase === 'apoptosis'
+    cell.phase === 'apoptosis' || cell.phase === 'acid_dissolving'
       ? 'rgba(239, 68, 68, 0.22)'
-      : cell.phase === 'value_binding' || cell.phase === 'value_producing'
+      : cell.phase === 'value_evaluating'
         ? `rgba(244, 63, 94, ${acidityAlpha})`
         : 'rgba(15, 23, 42, 0.78)';
 
   // Place enzymes in clean bottom/perimeter slots inside GEN cell.
   const enzymeDivCount = cell.enzymes.find(e => e.id === 'E_div_count');
   const enzymeWeight = cell.enzymes.find(e => e.id === 'E_weight_count');
-  const enzymeDNA = cell.enzymes.find(e => e.id === 'E_DNA');
   const enzymeValFactory = cell.enzymes.find(e => e.id === 'E_val_factory');
-  const factoryBoundToDNA = Boolean(enzymeValFactory?.boundToDNA);
 
   const enzymeSlots = {
     E_div_count: { x: -r * 0.52, y: r * 0.44 },
     E_weight_count: { x: 0, y: r * 0.58 },
-    E_DNA: { x: r * 0.48, y: r * 0.42 },
-    E_val_factory: factoryBoundToDNA
-      ? { x: r * 0.48 + enzymeR * 1.85, y: r * 0.42 - enzymeR * 0.4 }
-      : { x: r * 0.56, y: r * 0.02 }
+    E_val_factory: { x: r * 0.52, y: r * 0.42 }
   };
 
   // Object cell positions
@@ -609,8 +606,33 @@ const GenCellNode: React.FC<{
         fill={fillTint}
         stroke={isSelected ? '#ffffff' : phaseColor}
         strokeWidth={isSelected ? 3.2 : 2.1}
-        strokeDasharray={cell.phase === 'apoptosis' ? '5 3' : undefined}
+        strokeDasharray={cell.phase === 'apoptosis' || cell.phase === 'acid_dissolving' ? '5 3' : undefined}
       />
+
+      {/* Acidity sensor on GEN cell membrane (appears at value evaluation step) */}
+      {cell.hasAciditySensor && (
+        <g transform={`translate(${r * 0.74}, ${-r * 0.67})`}>
+          <circle
+            r={Math.max(4.5, r * 0.095)}
+            fill={cell.phase === 'acid_dissolving' ? '#ef4444' : '#14b8a6'}
+            stroke="#f8fafc"
+            strokeWidth={1.2}
+          />
+          {(zoomRatio >= 1.0 || r > 80) && (
+            <text
+              x={Math.max(6, r * 0.13)}
+              y={3}
+              fill={cell.phase === 'acid_dissolving' ? '#fca5a5' : '#5eead4'}
+              fontSize={Math.max(4.5, Math.min(9.5, r * 0.11))}
+              fontFamily="Consolas, monospace"
+              fontWeight={700}
+            >
+              S:{cell.chemicalResistance}
+            </text>
+          )}
+          <title>{`Senzor aciditate (Rezistență chimică: ${cell.chemicalResistance})`}</title>
+        </g>
+      )}
 
       {/* Cell ID & phase label inside top rim */}
       <text
@@ -726,19 +748,6 @@ const GenCellNode: React.FC<{
         );
       })()}
 
-      {/* Bridge between E_DNA and E_val_factory when bound */}
-      {factoryBoundToDNA && (
-        <line
-          x1={enzymeSlots.E_DNA.x}
-          y1={enzymeSlots.E_DNA.y}
-          x2={enzymeSlots.E_val_factory.x}
-          y2={enzymeSlots.E_val_factory.y}
-          stroke="#f472b6"
-          strokeWidth={Math.max(1.5, enzymeR * 0.25)}
-          strokeLinecap="round"
-        />
-      )}
-
       {/* Enzymes (Larger colored circles with receptor dots) */}
       {enzymeDivCount && (
         <EnzymeNode
@@ -768,29 +777,15 @@ const GenCellNode: React.FC<{
         />
       )}
 
-      {enzymeDNA && (
-        <EnzymeNode
-          cx={enzymeSlots.E_DNA.x}
-          cy={enzymeSlots.E_DNA.y}
-          r={enzymeR}
-          color="#8b5cf6"
-          boundColor="#c4b5fd"
-          label="E_DNA"
-          boundCount={enzymeDNA.boundCount}
-          capacity={enzymeDNA.capacity}
-          showLabel={zoomRatio >= 1.1 || r > 100}
-        />
-      )}
-
       {enzymeValFactory && (
         <EnzymeNode
           cx={enzymeSlots.E_val_factory.x}
           cy={enzymeSlots.E_val_factory.y}
-          r={enzymeR * 0.9}
+          r={enzymeR * 0.95}
           color="#ec4899"
           boundColor="#fbcfe8"
           label="E_val"
-          boundCount={factoryBoundToDNA ? 1 : 0}
+          boundCount={cell.phase === 'value_evaluating' ? 1 : 0}
           capacity={1}
           showLabel={zoomRatio >= 1.1 || r > 100}
         />

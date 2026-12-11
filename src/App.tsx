@@ -99,12 +99,17 @@ function MembraneApp() {
           <span className="stat-pill">Evaluare: <b>{snapshot.stats.evaluatingCells}</b></span>
           <span className="stat-pill stat-danger">Apoptoză: <b>{snapshot.stats.apoptosisEvents}</b></span>
           <span className="stat-pill stat-compound">
-            PC_val_DNA: <b>{snapshot.stats.activeCompounds}</b>
+            PC_val: <b>{snapshot.stats.activeCompounds}</b>
             {snapshot.stats.destabilizedCompounds > 0 && ` (-${snapshot.stats.destabilizedCompounds})`}
           </span>
+          {snapshot.skinAcidity > 0 && (
+            <span className="stat-pill">
+              Aciditate skin: <b>{snapshot.skinAcidity.toFixed(2)}</b>
+            </span>
+          )}
           {topWinner && (
             <span className="stat-pill stat-winner">
-              Dominant: <b>{topWinner.comboLabel}</b> (V={topWinner.value}, A={topWinner.activity.toFixed(3)})
+              Dominant: <b>{topWinner.comboLabel}</b> (V={topWinner.value}, Rez={topWinner.chemicalResistance})
             </span>
           )}
         </div>
@@ -163,9 +168,9 @@ function MembraneApp() {
             <div className="legend-section-title">Enzime &amp; Compuși (mari)</div>
             <div className="legend-row"><span className="dot dot-lg" style={{ background: '#06b6d4' }} /> E_div_count</div>
             <div className="legend-row"><span className="dot dot-lg" style={{ background: '#f59e0b' }} /> E_weight_count</div>
-            <div className="legend-row"><span className="dot dot-lg" style={{ background: '#8b5cf6' }} /> E_DNA</div>
             <div className="legend-row"><span className="dot dot-lg" style={{ background: '#ec4899' }} /> E_val_factory</div>
-            <div className="legend-row"><span className="dot dot-lg" style={{ background: '#10b981' }} /> PC_val_DNA</div>
+            <div className="legend-row"><span className="dot dot-lg" style={{ background: '#14b8a6', border: '1px solid #f8fafc' }} /> Senzor aciditate</div>
+            <div className="legend-row"><span className="dot dot-lg" style={{ background: '#10b981' }} /> PC_val</div>
 
             <div className="legend-section-title">Tokeni &amp; Ioni (mici)</div>
             <div className="legend-row"><span className="dot dot-sm" style={{ background: '#38bdf8' }} /> T_div_select (hook)</div>

@@ -16,9 +16,6 @@ export interface KnapsackConfig {
   maxWeight: number;
   maxSteps: number;
   seed: number;
-  pH0: number;
-  kappa: number;
-  pKa: number;
 }
 
 export const DEFAULT_KNAPSACK_CONFIG: KnapsackConfig = {
@@ -29,10 +26,7 @@ export const DEFAULT_KNAPSACK_CONFIG: KnapsackConfig = {
   ],
   maxWeight: 5,
   maxSteps: 42,
-  seed: 2026,
-  pH0: 7.0,
-  kappa: 0.1,
-  pKa: 6.5
+  seed: 2026
 };
 
 export const ARTICLE_KNAPSACK_CONFIG: KnapsackConfig = {
@@ -43,10 +37,7 @@ export const ARTICLE_KNAPSACK_CONFIG: KnapsackConfig = {
   ],
   maxWeight: 5,
   maxSteps: 42,
-  seed: 2026,
-  pH0: 7.0,
-  kappa: 0.1,
-  pKa: 6.5
+  seed: 2026
 };
 
 export type CellPhase =
@@ -57,8 +48,8 @@ export type CellPhase =
   | 'dissolving_objects'
   | 'weight_filtering'
   | 'apoptosis'
-  | 'value_binding'
-  | 'value_producing';
+  | 'value_evaluating'
+  | 'acid_dissolving';
 
 export interface EnzymeVisualSnapshot {
   id: string;
@@ -109,8 +100,9 @@ export interface GenCellVisualSnapshot {
   dnaMask: string;
   totalWeight: number;
   totalValue: number;
-  pH: number;
-  activity: number;
+  acidity: number;
+  chemicalResistance: number;
+  hasAciditySensor: boolean;
   producedCompounds: number;
   objectCells: ObjectCellVisualSnapshot[];
   enzymes: EnzymeVisualSnapshot[];
@@ -125,8 +117,8 @@ export interface ProteinCompoundSnapshot {
   dnaMask: string;
   weight: number;
   value: number;
-  pH: number;
-  activity: number;
+  acidity: number;
+  chemicalResistance: number;
   status: 'active' | 'destabilized';
   x: number;
   y: number;
@@ -136,6 +128,7 @@ export interface ProteinCompoundSnapshot {
 export interface SimulationStepSnapshot {
   step: number;
   skinRadius: number;
+  skinAcidity: number;
   skinDescription: string;
   cells: GenCellVisualSnapshot[];
   compounds: ProteinCompoundSnapshot[];
@@ -146,7 +139,14 @@ export interface SimulationStepSnapshot {
     apoptosisEvents: number;
     activeCompounds: number;
     destabilizedCompounds: number;
-    winningCombos: Array<{ comboLabel: string; dnaMask: string; weight: number; value: number; activity: number; count: number }>;
+    winningCombos: Array<{
+      comboLabel: string;
+      dnaMask: string;
+      weight: number;
+      value: number;
+      chemicalResistance: number;
+      count: number;
+    }>;
   };
   tree: any;
 }
@@ -163,8 +163,8 @@ export class ProteinCompound extends SimObject {
   dnaMask: string;
   weight: number;
   value: number;
-  pH: number;
-  activity: number;
+  acidity: number;
+  chemicalResistance: number;
   status: 'active' | 'destabilized' = 'active';
   x: number;
   y: number;
@@ -179,8 +179,8 @@ export class ProteinCompound extends SimObject {
     dnaMask: string;
     weight: number;
     value: number;
-    pH: number;
-    activity: number;
+    acidity: number;
+    chemicalResistance: number;
     x: number;
     y: number;
     vx: number;
@@ -192,8 +192,8 @@ export class ProteinCompound extends SimObject {
     this.dnaMask = params.dnaMask;
     this.weight = params.weight;
     this.value = params.value;
-    this.pH = params.pH;
-    this.activity = params.activity;
+    this.acidity = params.acidity;
+    this.chemicalResistance = params.chemicalResistance;
     this.x = params.x;
     this.y = params.y;
     this.vx = params.vx;
@@ -215,8 +215,9 @@ interface InternalCellState {
   producedCompounds: number;
   totalWeight: number;
   totalValue: number;
-  pH: number;
-  activity: number;
+  acidity: number;
+  chemicalResistance: number;
+  hasAciditySensor: boolean;
 }
 
 export const SKIN_RADIUS = 420;
@@ -230,12 +231,6 @@ function createSeededRng(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-}
-
-export function computeAcidityAndActivity(value: number, config: KnapsackConfig) {
-  const pH = config.pH0 - config.kappa * value;
-  const activity = 1 / (1 + Math.pow(10, pH - config.pKa));
-  return { pH, activity };
 }
 
 /** Creates the exact initial Cell_skin -> Cell_gen_0 configuration from algorithm.txt. */
@@ -283,17 +278,7 @@ export function buildInitialSkin(config: KnapsackConfig): Membrane {
 
   gen.add({
     type: Enzyme,
-    name: 'DNA',
-    situs: [
-      ...config.items.map(item => ({ type: Token, name: `DNA_${item.name}`, quantity: 1 })),
-      { type: Enzyme, name: 'val_factory', quantity: 1 }
-    ]
-  });
-
-  gen.add({
-    type: Enzyme,
-    name: 'val_factory',
-    bind_to: { type: 'E', name: 'DNA' }
+    name: 'val_factory'
   });
 
   return skin;
@@ -363,25 +348,22 @@ function getUndecidedObjectCells(gen: Membrane): Membrane[] {
 }
 
 function getComboFromCell(gen: Membrane, config: KnapsackConfig): { comboNames: string[]; dnaMask: string } {
-  const dnaEnzyme = gen.objects.E_DNA as Enzyme | undefined;
-  const boundDnaNames = new Set<string>();
-  if (dnaEnzyme) {
-    for (const entry of getSiteEntries(dnaEnzyme)) {
-      if (entry.meta?.name?.startsWith('DNA_') && entry.value instanceof BindingReference) {
-        boundDnaNames.add(entry.meta.name.slice('DNA_'.length));
-      }
-    }
+  const presentNames = new Set<string>();
+
+  for (const child of getContainedCells(gen)) {
+    presentNames.add(child.id.replace(/^Cell_/, ''));
   }
 
-  // Fallback to contained object cells if DNA hasn't bound yet in this tick.
-  for (const child of getContainedCells(gen)) {
-    boundDnaNames.add(child.id.replace(/^Cell_/, ''));
+  for (const obj of Object.values(gen.objects)) {
+    if (obj instanceof Token && obj.alive && obj.id.startsWith('T_DNA_')) {
+      presentNames.add(obj.id.replace(/^T_DNA_/, '').replace(/_\d+$/, ''));
+    }
   }
 
   const comboNames: string[] = [];
   const maskBits: string[] = [];
   for (const item of config.items) {
-    if (boundDnaNames.has(item.name)) {
+    if (presentNames.has(item.name)) {
       comboNames.push(item.name);
       maskBits.push('1');
     } else {
@@ -478,14 +460,14 @@ function buildPhaseText(
     case 'initial':
       return {
         phaseLabel: 'Configurație inițială',
-        description: `Celula inițială GEN conține cele ${config.items.length} celule-obiect, tokenul T_div_select cu hook și enzimele E_div_count, E_weight_count, E_DNA și E_val_factory. Simularea este gata de start.`,
+        description: `Celula inițială GEN conține cele ${config.items.length} celule-obiect, tokenul T_div_select cu hook și enzimele E_div_count, E_weight_count și E_val_factory. Simularea este gata de start.`,
         comboNames,
         dnaMask
       };
     case 'dividing_diffusing':
       return {
         phaseLabel: `Diviziune (${st.divisionRound}/${config.items.length})`,
-        description: `Tokenul T_div_select difuzează prin mișcare browniană căutând un situs liber pe o celulă-obiect aleatorie. Enzima E_div_count are ${divBound}/${divCap} receptori ocupați, iar E_DNA înregistrează obiectele prezente (${comboLabel}).`,
+        description: `Tokenul T_div_select difuzează prin mișcare browniană căutând un situs liber pe o celulă-obiect aleatorie. Enzima E_div_count are ${divBound}/${divCap} receptori ocupați (${comboLabel}).`,
         comboNames,
         dnaMask
       };
@@ -524,17 +506,17 @@ function buildPhaseText(
         comboNames,
         dnaMask
       };
-    case 'value_binding':
+    case 'value_evaluating':
       return {
-        phaseLabel: 'Cuplare E_DNA · E_val_factory',
-        description: `Celula validă (greutate ${st.totalWeight} ≤ ${config.maxWeight}) unește E_DNA (${comboLabel}) cu E_val_factory. Cei ${st.totalValue} ioni acizi duc pH-ul la ${st.pH.toFixed(2)} (activitate A = ${st.activity.toFixed(3)}).`,
+        phaseLabel: 'Evaluare & export PC_val',
+        description: `Enzima E_val_factory (${comboLabel}, V = ${st.totalValue}) creează continuu compuși PC_val cu rezistență chimică ${st.chemicalResistance} și îi exportă în skin; pe celulă a apărut senzorul de aciditate cu aceeași rezistență.`,
         comboNames,
         dnaMask
       };
-    case 'value_producing':
+    case 'acid_dissolving':
       return {
-        phaseLabel: 'Sinteză & export PC_val_DNA',
-        description: `Complexul E_DNA·E_val_factory (${comboLabel}, V = ${st.totalValue}, pH = ${st.pH.toFixed(2)}, A = ${st.activity.toFixed(3)}) produce continuu compuși PC_val_DNA și îi exportă în membrana skin pentru competiție.`,
+        phaseLabel: 'Dizolvare (mediu prea acid)',
+        description: `Aciditatea din membrana skin a depășit rezistența chimică (${st.chemicalResistance}) a senzorului celulei. Celula și compușii ei PC_val sunt dizolvați.`,
         comboNames,
         dnaMask
       };
@@ -633,8 +615,9 @@ function captureStepSnapshot(
       dnaMask,
       totalWeight: st.totalWeight,
       totalValue: st.totalValue,
-      pH: st.pH,
-      activity: st.activity,
+      acidity: st.acidity,
+      chemicalResistance: st.chemicalResistance,
+      hasAciditySensor: st.hasAciditySensor,
       producedCompounds: st.producedCompounds,
       objectCells,
       enzymes,
@@ -652,8 +635,8 @@ function captureStepSnapshot(
       dnaMask: c.dnaMask,
       weight: c.weight,
       value: c.value,
-      pH: c.pH,
-      activity: c.activity,
+      acidity: c.acidity,
+      chemicalResistance: c.chemicalResistance,
       status: c.status,
       x: c.x,
       y: c.y,
@@ -662,8 +645,12 @@ function captureStepSnapshot(
 
   const activeCompounds = compoundSnapshots.filter(c => c.status === 'active');
   const destabilizedCompounds = compoundSnapshots.filter(c => c.status === 'destabilized').length;
+  const skinAcidity =
+    activeCompounds.length > 0
+      ? activeCompounds.reduce((sum, c) => sum + c.acidity, 0) / activeCompounds.length
+      : 0;
 
-  const comboMap = new Map<string, { comboLabel: string; dnaMask: string; weight: number; value: number; activity: number; count: number }>();
+  const comboMap = new Map<string, { comboLabel: string; dnaMask: string; weight: number; value: number; chemicalResistance: number; count: number }>();
   for (const c of activeCompounds) {
     const existing = comboMap.get(c.dnaMask);
     if (existing) existing.count++;
@@ -673,18 +660,18 @@ function captureStepSnapshot(
         dnaMask: c.dnaMask,
         weight: c.weight,
         value: c.value,
-        activity: c.activity,
+        chemicalResistance: c.chemicalResistance,
         count: 1
       });
     }
   }
-  const winningCombos = Array.from(comboMap.values()).sort((a, b) => b.activity - a.activity || b.count - a.count);
+  const winningCombos = Array.from(comboMap.values()).sort((a, b) => b.chemicalResistance - a.chemicalResistance || b.count - a.count);
 
   const dividingCells = cellSnapshots.filter(
     c => c.phase === 'initial' || c.phase === 'dividing_diffusing' || c.phase === 'dividing_bound' || c.phase === 'counting_saturation' || c.phase === 'dissolving_objects'
   ).length;
   const evaluatingCells = cellSnapshots.filter(
-    c => c.phase === 'value_binding' || c.phase === 'value_producing'
+    c => c.phase === 'value_evaluating'
   ).length;
 
   let skinDescription = '';
@@ -692,14 +679,22 @@ function captureStepSnapshot(
     skinDescription = `Membrana skin găzduiește celula inițială GEN cu ${config.items.length} obiecte (capacitate maximă ghiozdan: ${config.maxWeight}). Apasă Play sau folosește controlul de pași pentru a porni computația paralelă.`;
   } else if (activeCompounds.length === 0) {
     skinDescription = `Pasul ${step}: Celulele GEN se divid și își procesează stările în paralel prin mișcare browniană (${cellSnapshots.length} celule vii în membrana skin).`;
+  } else if (
+    cellSnapshots.every(c => c.phase === 'value_evaluating' && c.producedCompounds >= 3) &&
+    destabilizedCompounds === 0 &&
+    winningCombos.length > 0 &&
+    cellSnapshots.every(c => c.chemicalResistance === winningCombos[0].chemicalResistance)
+  ) {
+    skinDescription = `Simulare finalizată: au rămas doar celulele cu rezistența chimică maximă (${winningCombos.map(w => w.comboLabel).join(' / ')}, V = ${winningCombos[0].value}) și compușii lor PC_val în membrana skin.`;
   } else {
     const top = winningCombos[0];
-    skinDescription = `Competiție în membrana skin (${activeCompounds.length} compuși activi, ${destabilizedCompounds} în dizolvare): compușii cu activitate maximă (${top.comboLabel}, V = ${top.value}, A = ${top.activity.toFixed(3)}) îi destabilizează și dizolvă pe cei mai slabi.`;
+    skinDescription = `Aciditate în Cell_skin = ${skinAcidity.toFixed(2)} (${activeCompounds.length} compuși PC_val activi, ${destabilizedCompounds} în dizolvare). Celulele și compușii cu rezistență < ${skinAcidity.toFixed(2)} se dizolvă; domină ${top.comboLabel} (V = ${top.value}, rezistență = ${top.chemicalResistance}).`;
   }
 
   return {
     step,
     skinRadius: SKIN_RADIUS,
+    skinAcidity,
     skinDescription,
     cells: cellSnapshots,
     compounds: compoundSnapshots,
@@ -726,7 +721,6 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
   const states = new Map<string, InternalCellState>();
   const initialGen = getContainedCells(skin)[0];
 
-  const baseAcidity = computeAcidityAndActivity(0, config);
   states.set(initialGen.id, {
     phase: 'initial',
     brownianCooldown: 0,
@@ -741,8 +735,9 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
     producedCompounds: 0,
     totalWeight: 0,
     totalValue: 0,
-    pH: baseAcidity.pH,
-    activity: baseAcidity.activity
+    acidity: 0,
+    chemicalResistance: 0,
+    hasAciditySensor: false
   });
 
   let nextGenNumber = 1;
@@ -795,20 +790,14 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
       }
     }
 
-    // Competitive interaction: higher-activity PC_val_DNA destabilizes weaker ones on contact/encounter.
-    for (let i = 0; i < compounds.length; i++) {
-      const a = compounds[i];
-      if (!a.alive || a.status !== 'active') continue;
-      for (let j = 0; j < compounds.length; j++) {
-        if (i === j) continue;
-        const b = compounds[j];
-        if (!b.alive || b.status !== 'active' || a.sourceCellId === b.sourceCellId) continue;
-        if (a.activity > b.activity + 1e-9) {
-          const dist = Math.hypot(a.x - b.x, a.y - b.y);
-          // Encounter via spatial proximity or Brownian mixing within skin membrane.
-          if (dist < 140 || rng() < 0.55) {
-            b.status = 'destabilized';
-          }
+    // Acidic environment selection: compounds AND cells with chemicalResistance < skinAcidity dissolve.
+    const activeInSkin = compounds.filter(c => c.alive && c.status === 'active');
+    let currentSkinAcidity = 0;
+    if (activeInSkin.length > 0) {
+      currentSkinAcidity = activeInSkin.reduce((sum, c) => sum + c.acidity, 0) / activeInSkin.length;
+      for (const c of activeInSkin) {
+        if (c.chemicalResistance < currentSkinAcidity - 1e-9) {
+          c.status = 'destabilized';
         }
       }
     }
@@ -831,11 +820,15 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
     for (const gen of currentLivingGens) {
       const st = states.get(gen.id)!;
 
-      // Always allow newly emitted T_div_count and T_DNA_* tokens to bind to their receptors.
-      bindEligibleTokens(gen, ['div_count', 'DNA_'], rng);
+      // Always allow newly emitted T_div_count tokens to bind to E_div_count.
+      bindEligibleTokens(gen, ['div_count'], rng);
 
       if (st.phase === 'initial') {
         st.phase = 'dividing_diffusing';
+      }
+
+      if (st.phase === 'value_evaluating' && st.hasAciditySensor && st.chemicalResistance < currentSkinAcidity - 1e-9) {
+        st.phase = 'acid_dissolving';
       }
 
       switch (st.phase) {
@@ -913,8 +906,9 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
             producedCompounds: 0,
             totalWeight: 0,
             totalValue: 0,
-            pH: baseAcidity.pH,
-            activity: baseAcidity.activity
+            acidity: 0,
+            chemicalResistance: 0,
+            hasAciditySensor: false
           });
 
           states.set(daughterMinus.id, {
@@ -931,14 +925,15 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
             producedCompounds: 0,
             totalWeight: 0,
             totalValue: 0,
-            pH: baseAcidity.pH,
-            activity: baseAcidity.activity
+            acidity: 0,
+            chemicalResistance: 0,
+            hasAciditySensor: false
           });
           break;
         }
 
         case 'counting_saturation': {
-          bindEligibleTokens(gen, ['div_count', 'DNA_'], rng);
+          bindEligibleTokens(gen, ['div_count'], rng);
           const divCountEnzyme = gen.objects.E_div_count as Enzyme | undefined;
           const bound = getBoundCount(divCountEnzyme);
           const cap = getEnzymeCapacity(divCountEnzyme);
@@ -966,60 +961,51 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
               }
             }
           }
-          bindEligibleTokens(gen, ['DNA_'], rng);
           st.phase = 'weight_filtering';
           break;
         }
 
         case 'weight_filtering': {
-          bindEligibleTokens(gen, ['weight', 'DNA_'], rng);
+          bindEligibleTokens(gen, ['weight'], rng);
           const weightEnzyme = gen.objects.E_weight_count as Enzyme | undefined;
           const boundWeight = getBoundCount(weightEnzyme);
           const weightCap = getEnzymeCapacity(weightEnzyme);
           st.totalWeight = countFreeOrBoundTokens(gen, 'weight');
           st.totalValue = countFreeOrBoundTokens(gen, 'ion');
-          const { pH, activity } = computeAcidityAndActivity(st.totalValue, config);
-          st.pH = pH;
-          st.activity = activity;
+          st.acidity = st.totalValue;
+          st.chemicalResistance = st.totalValue;
 
           if (boundWeight >= weightCap) {
             st.phase = 'apoptosis';
             apoptosisTotal++;
           } else {
-            st.phase = 'value_binding';
+            st.hasAciditySensor = true;
+            st.phase = 'value_evaluating';
           }
           break;
         }
 
-        case 'apoptosis': {
+        case 'apoptosis':
+        case 'acid_dissolving': {
           // Cell ceases to exist in Cell_skin.
           gen.alive = false;
           delete skin.objects[gen.id];
           break;
         }
 
-        case 'value_binding': {
-          const valFactory = gen.objects.E_val_factory as Enzyme | undefined;
-          if (valFactory) {
-            valFactory.findAndBind(getAllTokensAndEnzymes(gen), rng);
-          }
-          st.phase = 'value_producing';
-          break;
-        }
-
-        case 'value_producing': {
+        case 'value_evaluating': {
           const { comboNames, dnaMask } = getComboFromCell(gen, config);
           const angle = rng() * Math.PI * 2;
           const spawnR = st.radius + 20;
           const pc = new ProteinCompound({
-            id: `PC_val_DNA_${nextCompoundNumber++}`,
+            id: `PC_val_${nextCompoundNumber++}`,
             sourceCellId: gen.id,
             comboNames,
             dnaMask,
             weight: st.totalWeight,
             value: st.totalValue,
-            pH: st.pH,
-            activity: st.activity,
+            acidity: st.acidity,
+            chemicalResistance: st.chemicalResistance,
             x: st.x + Math.cos(angle) * spawnR,
             y: st.y + Math.sin(angle) * spawnR,
             vx: Math.cos(angle) * 18,
@@ -1033,7 +1019,21 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
       }
     }
 
-    steps.push(captureStepSnapshot(step, skin, states, compounds, apoptosisTotal, config));
+    const stepSnapshot = captureStepSnapshot(step, skin, states, compounds, apoptosisTotal, config);
+    steps.push(stepSnapshot);
+
+    // Finite termination: stop once only max-resistance cell(s) and their PC_val compounds remain.
+    const cellsDone =
+      stepSnapshot.cells.length > 0 &&
+      stepSnapshot.cells.every(c => c.phase === 'value_evaluating' && c.producedCompounds >= 3);
+    const noDestabilized = stepSnapshot.stats.destabilizedCompounds === 0;
+    const maxRes = stepSnapshot.stats.winningCombos[0]?.chemicalResistance ?? -1;
+    const onlyWinnersRemain =
+      cellsDone &&
+      noDestabilized &&
+      stepSnapshot.cells.every(c => c.chemicalResistance === maxRes) &&
+      stepSnapshot.compounds.every(c => c.chemicalResistance === maxRes);
+    if (onlyWinnersRemain) break;
   }
 
   return { config, steps };
@@ -1118,7 +1118,7 @@ function buildDaughterCell(
     bind_to: { type: 'E', name: 'div_count' }
   });
 
-  // Fresh E_weight_count, E_DNA, E_val_factory as in initial GEN configuration.
+  // Fresh E_weight_count and E_val_factory as in initial GEN configuration.
   daughter.add({
     type: Enzyme,
     name: 'weight_count',
@@ -1127,29 +1127,8 @@ function buildDaughterCell(
 
   daughter.add({
     type: Enzyme,
-    name: 'DNA',
-    situs: [
-      ...config.items.map(item => ({ type: Token, name: `DNA_${item.name}`, quantity: 1 })),
-      { type: Enzyme, name: 'val_factory', quantity: 1 }
-    ]
+    name: 'val_factory'
   });
-
-  daughter.add({
-    type: Enzyme,
-    name: 'val_factory',
-    bind_to: { type: 'E', name: 'DNA' }
-  });
-
-  // End of division step 5: every remaining object cell emits T_DNA_<name> to GEN membrane for E_DNA.
-  for (const objCell of getContainedCells(daughter)) {
-    const itemName = objCell.id.replace(/^Cell_/, '');
-    daughter.add({
-      type: Token,
-      name: `DNA_${itemName}`,
-      quantity: 1,
-      bind_to: { type: 'E', name: 'DNA' }
-    });
-  }
 
   return daughter;
 }
