@@ -12,7 +12,7 @@ am mambrana skin. in ea creez o celula/membrana numita GEN cu configuratia initi
 7. Tokenii de greutate se unesc cu enzima E_weight_count. Daca enzima e plina, se emite semnalul de distrugere a celulei respective si ea inceteaza sa mai existe
 8. Pentru celulele ramase, are loc evaluarea valorii. enzima E_val_factory, iar aceasta enzima creeaza un compus proteic PC_val, cu o rezistenta chimica si o aciditate raportata la aciditatea spatiului intracelular (care e modificata in dependenta de numarul de ioni de valoare totali). acesti compusi sunt creati in continuu si scosi in membrana skin, unde schimba aciditatea spatiului intracelular. De asemenea tot la acest pas apare pe celula un "senzor" de aciditate cu aceeasi rezistenta chimica ca si compusul proteic creat. Compusii sunt creati continuu, pana cand valoarea aciditatii din skin e aceeasi ca cea a senzorului
 9. Cand mediul devine prea acid pentru unii compusii proteici si celulele cu rezistenta chimica mai mica, acestia vor fi dizolvati
-10. In final cor ramane doar celulele cu cea mai mare rezistenta chimica si compusii proteici al lor
+10. In final cor raman doar celulele cu cea mai mare rezistenta chimica si compusii proteici al lor
 
 Vizualizator:
 1. cercuri pentru membrane/celule
