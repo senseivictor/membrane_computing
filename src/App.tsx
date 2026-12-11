@@ -12,6 +12,7 @@ import {
 } from './simulation/knapsackSimulation';
 import { MembraneSvgVisualizer } from './components/MembraneSvgVisualizer';
 import { StepScrubber } from './components/StepScrubber';
+import { AcidityChartModal } from './components/AcidityChartModal';
 
 function App() {
   if (window.location.pathname.replace(/\/$/, '') === '/sandbox') {
@@ -30,6 +31,7 @@ function MembraneApp() {
   const [showLegend, setShowLegend] = useState(true);
   const [showConfig, setShowConfig] = useState(false);
   const [showJsonModal, setShowJsonModal] = useState(false);
+  const [showChartModal, setShowChartModal] = useState(false);
 
   const maxStep = timeline.steps.length - 1;
   const clampedStep = Math.max(0, Math.min(maxStep, step));
@@ -136,6 +138,13 @@ function MembraneApp() {
             onClick={() => setShowLegend(v => !v)}
           >
             Legendă
+          </button>
+          <button
+            type="button"
+            className="header-btn"
+            onClick={() => setShowChartModal(true)}
+          >
+            Grafic a_s
           </button>
           <button
             type="button"
@@ -285,6 +294,16 @@ function MembraneApp() {
           />
         </div>
       </main>
+
+      {/* Acidity & Resistance Step Chart Modal */}
+      {showChartModal && (
+        <AcidityChartModal
+          steps={timeline.steps}
+          currentStep={clampedStep}
+          onSelectStep={handleStepChange}
+          onClose={() => setShowChartModal(false)}
+        />
+      )}
 
       {/* Raw JSON Tree Inspector Modal */}
       {showJsonModal && (
