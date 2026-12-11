@@ -49,6 +49,7 @@ function getPhaseColor(phase: GenCellVisualSnapshot['phase']): string {
     case 'acid_dissolving':
       return '#ef4444';
     case 'value_evaluating':
+    case 'value_equilibrium':
       return '#34d399';
   }
 }
@@ -562,13 +563,13 @@ const GenCellNode: React.FC<{
 
   // Acidity cytoplasm tint for cells in value evaluation.
   const acidityAlpha =
-    cell.phase === 'value_evaluating'
+    cell.phase === 'value_evaluating' || cell.phase === 'value_equilibrium'
       ? Math.min(0.32, 0.08 + cell.totalValue * 0.032)
       : 0.06;
   const fillTint =
     cell.phase === 'apoptosis' || cell.phase === 'acid_dissolving'
       ? 'rgba(239, 68, 68, 0.22)'
-      : cell.phase === 'value_evaluating'
+      : cell.phase === 'value_evaluating' || cell.phase === 'value_equilibrium'
         ? `rgba(244, 63, 94, ${acidityAlpha})`
         : 'rgba(15, 23, 42, 0.78)';
 
@@ -785,7 +786,7 @@ const GenCellNode: React.FC<{
           color="#ec4899"
           boundColor="#fbcfe8"
           label="E_val"
-          boundCount={cell.phase === 'value_evaluating' ? 1 : 0}
+          boundCount={cell.phase === 'value_evaluating' || cell.phase === 'value_equilibrium' ? 1 : 0}
           capacity={1}
           showLabel={zoomRatio >= 1.1 || r > 100}
         />

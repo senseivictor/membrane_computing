@@ -49,6 +49,7 @@ export type CellPhase =
   | 'weight_filtering'
   | 'apoptosis'
   | 'value_evaluating'
+  | 'value_equilibrium'
   | 'acid_dissolving';
 
 export interface EnzymeVisualSnapshot {
@@ -509,7 +510,14 @@ function buildPhaseText(
     case 'value_evaluating':
       return {
         phaseLabel: 'Evaluare & export PC_val',
-        description: `Enzima E_val_factory (${comboLabel}, V = ${st.totalValue}) creează continuu compuși PC_val cu rezistență chimică ${st.chemicalResistance} și îi exportă în skin; pe celulă a apărut senzorul de aciditate cu aceeași rezistență.`,
+        description: `Enzima E_val_factory (${comboLabel}, V = ${st.totalValue}) creează continuu compuși PC_val cu rezistență chimică ${st.chemicalResistance} și îi exportă în skin până când aciditatea din skin egalează senzorul.`,
+        comboNames,
+        dnaMask
+      };
+    case 'value_equilibrium':
+      return {
+        phaseLabel: 'Echilibru atins (oprire sinteză)',
+        description: `Aciditatea din membrana skin a devenit egală cu rezistența chimică a senzorului (${st.chemicalResistance}). Enzima E_val_factory a oprit producția de compuși PC_val.`,
         comboNames,
         dnaMask
       };
@@ -671,7 +679,7 @@ function captureStepSnapshot(
     c => c.phase === 'initial' || c.phase === 'dividing_diffusing' || c.phase === 'dividing_bound' || c.phase === 'counting_saturation' || c.phase === 'dissolving_objects'
   ).length;
   const evaluatingCells = cellSnapshots.filter(
-    c => c.phase === 'value_evaluating'
+    c => c.phase === 'value_evaluating' || c.phase === 'value_equilibrium'
   ).length;
 
   let skinDescription = '';
@@ -680,12 +688,11 @@ function captureStepSnapshot(
   } else if (activeCompounds.length === 0) {
     skinDescription = `Pasul ${step}: Celulele GEN se divid și își procesează stările în paralel prin mișcare browniană (${cellSnapshots.length} celule vii în membrana skin).`;
   } else if (
-    cellSnapshots.every(c => c.phase === 'value_evaluating' && c.producedCompounds >= 3) &&
-    destabilizedCompounds === 0 &&
-    winningCombos.length > 0 &&
-    cellSnapshots.every(c => c.chemicalResistance === winningCombos[0].chemicalResistance)
+    cellSnapshots.length > 0 &&
+    cellSnapshots.every(c => c.phase === 'value_equilibrium') &&
+    destabilizedCompounds === 0
   ) {
-    skinDescription = `Simulare finalizată: au rămas doar celulele cu rezistența chimică maximă (${winningCombos.map(w => w.comboLabel).join(' / ')}, V = ${winningCombos[0].value}) și compușii lor PC_val în membrana skin.`;
+    skinDescription = `Simulare finalizată la echilibru (aciditate skin = ${skinAcidity.toFixed(2)}): au rămas doar celulele cu rezistența chimică maximă (${winningCombos.map(w => w.comboLabel).join(' / ')}, V = ${winningCombos[0].value}) și compușii lor PC_val.`;
   } else {
     const top = winningCombos[0];
     skinDescription = `Aciditate în Cell_skin = ${skinAcidity.toFixed(2)} (${activeCompounds.length} compuși PC_val activi, ${destabilizedCompounds} în dizolvare). Celulele și compușii cu rezistență < ${skinAcidity.toFixed(2)} se dizolvă; domină ${top.comboLabel} (V = ${top.value}, rezistență = ${top.chemicalResistance}).`;
@@ -827,8 +834,14 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
         st.phase = 'dividing_diffusing';
       }
 
-      if (st.phase === 'value_evaluating' && st.hasAciditySensor && st.chemicalResistance < currentSkinAcidity - 1e-9) {
-        st.phase = 'acid_dissolving';
+      if ((st.phase === 'value_evaluating' || st.phase === 'value_equilibrium') && st.hasAciditySensor) {
+        if (st.chemicalResistance < currentSkinAcidity - 1e-9) {
+          st.phase = 'acid_dissolving';
+        } else if (activeInSkin.length > 0 && Math.abs(currentSkinAcidity - st.chemicalResistance) < 1e-9) {
+          st.phase = 'value_equilibrium';
+        } else {
+          st.phase = 'value_evaluating';
+        }
       }
 
       switch (st.phase) {
@@ -993,6 +1006,11 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
           break;
         }
 
+        case 'value_equilibrium': {
+          // Skin acidity matches sensor chemical resistance -> production stopped at equilibrium.
+          break;
+        }
+
         case 'value_evaluating': {
           const { comboNames, dnaMask } = getComboFromCell(gen, config);
           const angle = rng() * Math.PI * 2;
@@ -1022,18 +1040,12 @@ export function generateSimulationTimeline(config: KnapsackConfig = DEFAULT_KNAP
     const stepSnapshot = captureStepSnapshot(step, skin, states, compounds, apoptosisTotal, config);
     steps.push(stepSnapshot);
 
-    // Finite termination: stop once only max-resistance cell(s) and their PC_val compounds remain.
-    const cellsDone =
+    // Finite termination: stop naturally when every remaining cell reached acidity equilibrium.
+    const onlyWinnersAtEquilibrium =
       stepSnapshot.cells.length > 0 &&
-      stepSnapshot.cells.every(c => c.phase === 'value_evaluating' && c.producedCompounds >= 3);
-    const noDestabilized = stepSnapshot.stats.destabilizedCompounds === 0;
-    const maxRes = stepSnapshot.stats.winningCombos[0]?.chemicalResistance ?? -1;
-    const onlyWinnersRemain =
-      cellsDone &&
-      noDestabilized &&
-      stepSnapshot.cells.every(c => c.chemicalResistance === maxRes) &&
-      stepSnapshot.compounds.every(c => c.chemicalResistance === maxRes);
-    if (onlyWinnersRemain) break;
+      stepSnapshot.cells.every(c => c.phase === 'value_equilibrium') &&
+      stepSnapshot.stats.destabilizedCompounds === 0;
+    if (onlyWinnersAtEquilibrium) break;
   }
 
   return { config, steps };
